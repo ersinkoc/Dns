@@ -8,6 +8,11 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    // The browser test removes the global Buffer, which the default (forks)
+    // pool needs for its IPC; worker threads use structured clone instead.
+    poolMatchGlobs: [['**/tests/unit/browser.test.ts', 'threads']],
+    // Only that one file runs in threads: one worker is enough
+    poolOptions: { threads: { singleThread: true } },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],

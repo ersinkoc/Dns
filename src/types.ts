@@ -1,3 +1,5 @@
+import type { DnsError } from './errors.js';
+
 /**
  * DNS record types supported by the resolver.
  *
@@ -189,6 +191,13 @@ export interface QueryOptions {
   dnssec?: boolean;
   /** Sort SRV records by priority/weight */
   sortSrv?: boolean;
+  /**
+   * Cancel the query. When the signal aborts, the query rejects with a
+   * `DnsError` whose code is `ABORTED` (its `cause` is the signal's reason when
+   * that is an `Error`); sockets, timers and queue slots are released. A signal
+   * that is already aborted rejects immediately without sending anything.
+   */
+  signal?: AbortSignal;
 }
 
 /**
@@ -278,8 +287,75 @@ export interface ResolverOptions {
   server?: string;
   /** Server rotation strategy: 'failover', 'round-robin', or 'random' */
   rotationStrategy?: 'failover' | 'round-robin' | 'random';
-  /** Enable server health checks */
-  healthCheck?: boolean;
+  /**
+   * Periodic server health checks (default: off). `true` checks every
+   * configured server every 30 seconds in the background; pass an object to
+   * tune it. Results update the health used by `rotationStrategy`
+   * (unhealthy servers are skipped until they answer again). A check can also
+   * be run on demand with `resolver.healthCheck()`, regardless of this option.
+   */
+  healthCheck?: boolean | HealthCheckOptions;
+  /**
+   * Maximum number of queries in flight at once (default: `Infinity`, i.e. no
+   * limit). Further queries wait in a FIFO queue; time spent waiting counts
+   * towards the query's `timeout`, and queued queries can be aborted.
+   * Cache hits do not take a slot.
+   */
+  maxConcurrent?: number;
+}
+
+/**
+ * Options of a server health check.
+ *
+ * @example
+ * ```typescript
+ * const resolver = createResolver({
+ *   servers: ['8.8.8.8', '1.1.1.1'],
+ *   healthCheck: { interval: 60_000, timeout: 1000 }
+ * });
+ *
+ * const report = await resolver.healthCheck({ name: 'example.com', type: 'A' });
+ * ```
+ */
+export interface HealthCheckOptions {
+  /** Run periodic checks (default: `true` when an options object is given) */
+  enabled?: boolean;
+  /** Interval between periodic checks in milliseconds (default: 30000) */
+  interval?: number;
+  /** Name to query (default: `'.'`, the root zone) */
+  name?: string;
+  /** Record type to query (default: `'NS'`) */
+  type?: RecordType;
+  /** Timeout per server in milliseconds (default: the smaller of the resolver `timeout` and 2000) */
+  timeout?: number;
+  /** Cancel an on-demand check (`resolver.healthCheck({ signal })`) */
+  signal?: AbortSignal;
+}
+
+/**
+ * Health of one DNS server, as reported by `resolver.healthCheck()`.
+ *
+ * @example
+ * ```typescript
+ * const health: ServerHealth = {
+ *   server: '8.8.8.8',
+ *   healthy: true,
+ *   latency: 12
+ * };
+ * ```
+ */
+export interface ServerHealth {
+  /** Server as configured (`servers` entry, or the DoH URL) */
+  server: string;
+  /**
+   * Whether the server answered the probe with NOERROR or NXDOMAIN
+   * (a working server that does not know the name is still healthy).
+   */
+  healthy: boolean;
+  /** Milliseconds until the answer (or the failure) */
+  latency: number;
+  /** Why the server is unhealthy (TIMEOUT, NETWORK_ERROR, SERVFAIL, ...) */
+  error?: DnsError;
 }
 
 /**
@@ -443,7 +519,16 @@ export interface PluginContext<T = unknown> {
  *
  * @internal
  */
-export type KernelEvent = 'query' | 'response' | 'error' | 'cache-hit' | 'cache-miss' | 'parsed-response' | 'retry';
+export type KernelEvent =
+  | 'query'
+  | 'response'
+  | 'error'
+  | 'cache-hit'
+  | 'cache-miss'
+  | 'parsed-response'
+  | 'retry'
+  /** A query sent by the resolver finished (`{ queryId, query, error? }`), on every path */
+  | 'query-end';
 
 /**
  * Event listener callback.
@@ -523,4 +608,10 @@ export enum DnsErrorCode {
   NETWORK_ERROR = 'NETWORK_ERROR',
   /** Unknown error */
   UNKNOWN = 'UNKNOWN',
+  /** Query was cancelled through its `AbortSignal` */
+  ABORTED = 'ABORTED',
+  /** The resolver was destroyed (`resolver.destroy()`) */
+  DESTROYED = 'DESTROYED',
+  /** The transport is not available in this environment (UDP/TCP in a browser) */
+  NOT_SUPPORTED = 'NOT_SUPPORTED',
 }

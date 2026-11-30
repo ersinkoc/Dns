@@ -7,6 +7,7 @@
 
 import { RECORD_TYPE_VALUES, RECORD_TYPE_NAMES, type RecordType } from '../types.js';
 import { ValidationError } from '../errors.js';
+import { allocBytes, bytesFrom, concatBytes, latin1, latin1Bytes, readU16, readU32, writeU16 } from '../utils/bytes.js';
 
 /**
  * DNS compression pointer mask.
@@ -41,10 +42,10 @@ export function encodeName(name: string, compression?: Map<string, number>): Buf
   // A single trailing dot marks a fully-qualified name; it is not a label.
   const fqdn = name.endsWith('.') ? name.slice(0, -1) : name;
   if (!fqdn) {
-    return Buffer.from([0]);
+    return bytesFrom([0]);
   }
 
-  const buffers: Buffer[] = [];
+  const buffers: Uint8Array[] = [];
   const labels = fqdn.split('.');
   let length = 0;
 
@@ -55,12 +56,12 @@ export function encodeName(name: string, compression?: Map<string, number>): Buf
     // Check if we can use a compression pointer
     if (compression?.has(fullName)) {
       const pointer = compression.get(fullName)!;
-      buffers.push(Buffer.from([POINTER_MASK | ((pointer >> 8) & 0x3f), pointer & 0xff]));
-      return Buffer.concat(buffers);
+      buffers.push(bytesFrom([POINTER_MASK | ((pointer >> 8) & 0x3f), pointer & 0xff]));
+      return concatBytes(buffers);
     }
 
     // Encode label length and label
-    const labelBuffer = Buffer.from(label, 'latin1');
+    const labelBuffer = latin1Bytes(label);
     if (labelBuffer.length === 0) {
       throw new ValidationError(`Empty label in domain name: ${name}`, name);
     }
@@ -73,19 +74,19 @@ export function encodeName(name: string, compression?: Map<string, number>): Buf
       compression.set(fullName, length);
     }
 
-    buffers.push(Buffer.from([labelBuffer.length]), labelBuffer);
+    buffers.push(bytesFrom([labelBuffer.length]), labelBuffer);
     length += 1 + labelBuffer.length;
   }
 
   // Root label terminates every uncompressed name
-  buffers.push(Buffer.from([0]));
+  buffers.push(bytesFrom([0]));
   length += 1;
 
   if (length > MAX_NAME_LENGTH) {
     throw new ValidationError(`Domain name too long: ${name}`, name);
   }
 
-  return Buffer.concat(buffers);
+  return concatBytes(buffers);
 }
 
 /**
@@ -145,7 +146,7 @@ export function decodeName(buffer: Buffer, offset: number): [string, number] {
     }
 
     // Read label
-    const label = buffer.toString('latin1', offset + 1, offset + 1 + length);
+    const label = latin1(buffer, offset + 1, offset + 1 + length);
     labels.push(label);
     offset += 1 + length;
   }
@@ -168,16 +169,13 @@ export function decodeName(buffer: Buffer, offset: number): [string, number] {
  * ```
  */
 export function encodeQuery(id: number, name: string, type: RecordType, recursionDesired = true): Buffer {
-  const parts: Buffer[] = [];
+  const parts: Uint8Array[] = [];
 
-  // Header
-  const header = Buffer.allocUnsafe(12);
-  header.writeUInt16BE(id); // ID
-  header.writeUInt16BE(recursionDesired ? 0x0100 : 0, 2); // Flags
-  header.writeUInt16BE(1, 4); // QDCOUNT
-  header.writeUInt16BE(0, 6); // ANCOUNT
-  header.writeUInt16BE(0, 8); // NSCOUNT
-  header.writeUInt16BE(0, 10); // ARCOUNT
+  // Header (ANCOUNT, NSCOUNT and ARCOUNT stay 0)
+  const header = allocBytes(12);
+  writeU16(header, id, 0); // ID
+  writeU16(header, recursionDesired ? 0x0100 : 0, 2); // Flags
+  writeU16(header, 1, 4); // QDCOUNT
   parts.push(header);
 
   // Question section
@@ -186,12 +184,12 @@ export function encodeQuery(id: number, name: string, type: RecordType, recursio
   }
   const typeValue = RECORD_TYPE_VALUES[type];
   parts.push(encodeName(name));
-  const question = Buffer.alloc(4);
-  question.writeUInt16BE(typeValue, 0); // QTYPE (16 bits)
-  question.writeUInt16BE(1, 2); // QCLASS = IN (16 bits)
+  const question = allocBytes(4);
+  writeU16(question, typeValue, 0); // QTYPE (16 bits)
+  writeU16(question, 1, 2); // QCLASS = IN (16 bits)
   parts.push(question);
 
-  return Buffer.concat(parts);
+  return concatBytes(parts);
 }
 
 /**
@@ -211,12 +209,12 @@ export function decodeResponse(buffer: Buffer) {
     throw new Error('Response too short');
   }
 
-  const id = buffer.readUInt16BE(0);
-  const flags = buffer.readUInt16BE(2);
-  const qdcount = buffer.readUInt16BE(4);
-  const ancount = buffer.readUInt16BE(6);
-  const nscount = buffer.readUInt16BE(8);
-  const arcount = buffer.readUInt16BE(10);
+  const id = readU16(buffer, 0);
+  const flags = readU16(buffer, 2);
+  const qdcount = readU16(buffer, 4);
+  const ancount = readU16(buffer, 6);
+  const nscount = readU16(buffer, 8);
+  const arcount = readU16(buffer, 10);
 
   let offset = 12;
 
@@ -225,8 +223,8 @@ export function decodeResponse(buffer: Buffer) {
   for (let i = 0; i < qdcount; i++) {
     const [name, newOffset] = decodeName(buffer, offset);
     offset = newOffset;
-    const type = buffer.readUInt16BE(offset);
-    const class_ = buffer.readUInt16BE(offset + 2);
+    const type = readU16(buffer, offset);
+    const class_ = readU16(buffer, offset + 2);
     offset += 4;
     questions.push({ name, type, class_ });
   }
@@ -244,10 +242,10 @@ export function decodeResponse(buffer: Buffer) {
     for (let i = 0; i < count; i++) {
       const [name, newOffset] = decodeName(buffer, offset);
       offset = newOffset;
-      const type = buffer.readUInt16BE(offset);
-      const class_ = buffer.readUInt16BE(offset + 2);
-      const ttl = buffer.readUInt32BE(offset + 4);
-      const rdlength = buffer.readUInt16BE(offset + 8);
+      const type = readU16(buffer, offset);
+      const class_ = readU16(buffer, offset + 2);
+      const ttl = readU32(buffer, offset + 4);
+      const rdlength = readU16(buffer, offset + 8);
       if (offset + 10 + rdlength > buffer.length) {
         throw new Error('Record data exceeds response length');
       }

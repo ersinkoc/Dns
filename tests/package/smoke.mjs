@@ -66,6 +66,23 @@ try {
   await kernel.emit('response', { queryId: 1, buffer: Buffer.from('000181830000000000000000', 'hex') });
   assert.ok(emitted instanceof DnsError);
 
+  // 1.2.0: AbortSignal, maxConcurrent, healthCheck, DESTROYED
+  const limited = createResolver({ servers: [target], timeout: 2000, retries: 0, maxConcurrent: 2 });
+  const many = await Promise.all(Array.from({ length: 5 }, (_, i) => limited.resolve(`h${i}.example.com`, 'A')));
+  assert.ok(many.every((r) => r.records[0] === '192.0.2.1'));
+  const aborted = await limited.resolve('example.com', 'A', { signal: AbortSignal.abort() }).catch((e) => e);
+  assert.ok(aborted instanceof DnsError);
+  assert.equal(aborted.code, DnsErrorCode.ABORTED);
+  assert.equal(await limited.reverse('192.0.2.1', { signal: new AbortController().signal }), '');
+  const [health] = await limited.healthCheck({ name: 'example.com', type: 'A' });
+  assert.equal(health.server, target);
+  assert.equal(health.healthy, true);
+  assert.equal(typeof health.latency, 'number');
+  await limited.destroy();
+  const destroyed = await limited.resolve('example.com', 'A').catch((e) => e);
+  assert.ok(destroyed instanceof DnsError);
+  assert.equal(destroyed.code, DnsErrorCode.DESTROYED);
+
   assert.equal(encodeQuery(1, 'example.com', 'CAA').subarray(12).toString('hex'), '076578616d706c6503636f6d0001010001');
   assert.equal(toPunycode('münchen.de'), 'xn--mnchen-3ya.de');
   console.log('ESM smoke ok');

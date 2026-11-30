@@ -6,6 +6,7 @@
 
 import { ValidationError } from '../errors.js';
 import { isValidDomain } from './domain.js';
+import { allocBytes, bytesFrom, readU16, writeU16 } from './bytes.js';
 
 /**
  * IPv4 address regex pattern.
@@ -284,7 +285,7 @@ export function bufferToIPv6(buffer: Buffer): string {
   // Convert buffer to hex groups
   const groups: string[] = [];
   for (let i = 0; i < 16; i += 2) {
-    const value = buffer.readUInt16BE(i);
+    const value = readU16(buffer, i);
     groups.push(value.toString(16));
   }
 
@@ -362,7 +363,7 @@ export function ipv4ToBuffer(ip: string): Buffer {
   }
 
   const octets = ip.split('.').map((octet) => Number.parseInt(octet, 10));
-  return Buffer.from(octets);
+  return bytesFrom(octets);
 }
 
 /**
@@ -384,11 +385,11 @@ export function ipv6ToBuffer(ip: string): Buffer {
 
   const expanded = expandIPv6(ip);
   const groups = expanded.split(':');
-  const buffer = Buffer.allocUnsafe(16);
+  const buffer = allocBytes(16);
 
   for (let i = 0; i < 8; i++) {
     const value = Number.parseInt(groups[i]!, 16);
-    buffer.writeUInt16BE(value, i * 2);
+    writeU16(buffer, value, i * 2);
   }
 
   return buffer;

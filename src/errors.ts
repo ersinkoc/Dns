@@ -174,6 +174,47 @@ export class DnsError extends Error {
   }
 
   /**
+   * Create an error for a query cancelled through its `AbortSignal`.
+   *
+   * @param domain - Domain being queried
+   * @param recordType - Record type being queried
+   * @param reason - The signal's abort reason (kept as `cause` when it is an `Error`)
+   * @returns DnsError instance with code `ABORTED`
+   *
+   * @example
+   * ```typescript
+   * throw DnsError.aborted('example.com', 'A', signal.reason);
+   * ```
+   */
+  static aborted(domain: string, recordType?: string, reason?: unknown): DnsError {
+    return new DnsError(
+      DnsErrorCode.ABORTED,
+      `Query aborted: ${domain}${recordType ? ` ${recordType}` : ''}`,
+      { domain, recordType, cause: reason instanceof Error ? reason : undefined },
+    );
+  }
+
+  /**
+   * Create an error for a query made on (or interrupted by) a destroyed resolver.
+   *
+   * @param domain - Domain being queried, if any
+   * @param recordType - Record type being queried, if any
+   * @returns DnsError instance with code `DESTROYED`
+   *
+   * @example
+   * ```typescript
+   * throw DnsError.destroyed('example.com', 'A');
+   * ```
+   */
+  static destroyed(domain?: string, recordType?: string): DnsError {
+    return new DnsError(
+      DnsErrorCode.DESTROYED,
+      `Resolver has been destroyed${domain ? `: ${domain}${recordType ? ` ${recordType}` : ''}` : ''}`,
+      { domain, recordType },
+    );
+  }
+
+  /**
    * Convert error to JSON.
    *
    * @returns JSON representation of the error

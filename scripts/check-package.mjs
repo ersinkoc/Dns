@@ -20,7 +20,12 @@ const env = Object.fromEntries(
 const run = (command, args, cwd) => execFileSync(command, args, { cwd, stdio: 'inherit', env });
 
 const subpaths = Object.keys(manifest.exports).filter(key => key !== './package.json');
-const specifiers = subpaths.map(key => (key === '.' ? manifest.name : `${manifest.name}/${key.slice(2)}`));
+const specifierOf = key => (key === '.' ? manifest.name : `${manifest.name}/${key.slice(2)}`);
+const specifiers = subpaths.map(specifierOf);
+// ESM-only entries (no `require` condition, e.g. `./browser`) are not loaded with require()
+const cjsSpecifiers = subpaths
+  .filter(key => typeof manifest.exports[key] === 'string' || 'require' in manifest.exports[key])
+  .map(specifierOf);
 
 try {
   run(npm, ['pack', '--ignore-scripts', '--pack-destination', project], root);
@@ -37,13 +42,13 @@ try {
   writeFileSync(join(project, 'check.mjs'), `${esm}\n${esmCheck}\nconsole.log('ESM ok');\n`);
   writeFileSync(
     join(project, 'check.cjs'),
-    `${specifiers.map(s => `if (Object.keys(require('${s}')).length === 0) throw new Error('${s}: no CJS exports');`).join('\n')}\nconsole.log('CJS ok');\n`
+    `${cjsSpecifiers.map(s => `if (Object.keys(require('${s}')).length === 0) throw new Error('${s}: no CJS exports');`).join('\n')}\nconsole.log('CJS ok');\n`
   );
   run(process.execPath, ['check.mjs'], project);
   run(process.execPath, ['check.cjs'], project);
 
   writeFileSync(join(project, 'types.mts'), `${specifiers.map((s, i) => `import * as t${i} from '${s}';`).join('\n')}\nexport { ${specifiers.map((_, i) => `t${i}`).join(', ')} };\n`);
-  writeFileSync(join(project, 'types.cts'), `${specifiers.map((s, i) => `import t${i} = require('${s}');`).join('\n')}\nexport { ${specifiers.map((_, i) => `t${i}`).join(', ')} };\n`);
+  writeFileSync(join(project, 'types.cts'), `${cjsSpecifiers.map((s, i) => `import t${i} = require('${s}');`).join('\n')}\nexport { ${cjsSpecifiers.map((_, i) => `t${i}`).join(', ')} };\n`);
   run(process.execPath, [
     join(root, 'node_modules/typescript/bin/tsc'),
     '--noEmit', '--strict', '--module', 'NodeNext', '--moduleResolution', 'NodeNext',

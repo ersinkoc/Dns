@@ -8,6 +8,7 @@
 
 import type { DnsPlugin, QueryOptions } from '../../types.js';
 import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
+import { asBuffer, base64Url } from '../../utils/bytes.js';
 
 /**
  * DoH plugin state.
@@ -120,7 +121,7 @@ export async function dohQuery(
       throw new Error(`DoH request failed: ${response.status} ${response.statusText}`);
     }
 
-    const buffer = Buffer.from(await response.arrayBuffer());
+    const buffer = asBuffer(new Uint8Array(await response.arrayBuffer()));
     return buffer;
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
@@ -155,11 +156,7 @@ export async function dohQueryGet(
   const timeout = options?.timeout ?? (kernel.getState('timeout') as number);
 
   // Encode query as base64url
-  const base64url = queryBuffer
-    .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=/g, '');
+  const base64url = base64Url(queryBuffer);
 
   const url = `${server}?dns=${base64url}`;
 
@@ -178,7 +175,7 @@ export async function dohQueryGet(
       throw new Error(`DoH request failed: ${response.status} ${response.statusText}`);
     }
 
-    const buffer = Buffer.from(await response.arrayBuffer());
+    const buffer = asBuffer(new Uint8Array(await response.arrayBuffer()));
     return buffer;
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {

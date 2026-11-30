@@ -4,7 +4,7 @@
  * @module
  */
 
-import { domainToASCII } from 'node:url';
+import { toASCII } from '../platform/node/idna.js';
 import { ValidationError } from '../errors.js';
 
 /**
@@ -193,7 +193,8 @@ export function sameRootDomain(domain1: string, domain2: string): boolean {
 /**
  * Convert a domain to punycode (IDN).
  *
- * Uses the IDNA (UTS #46) conversion built into Node.js. ASCII-only input is
+ * Uses the IDNA (UTS #46) conversion built into the runtime (Node's
+ * `url.domainToASCII`, or the URL parser in browsers). ASCII-only input is
  * returned unchanged; input that cannot be converted is returned as-is.
  *
  * @param domain - Domain name (may contain Unicode)
@@ -212,7 +213,7 @@ export function toPunycode(domain: string): string {
     return domain;
   }
 
-  return domainToASCII(domain) || domain;
+  return toASCII(domain) || domain;
 }
 
 /**

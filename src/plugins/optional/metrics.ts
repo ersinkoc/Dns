@@ -78,7 +78,19 @@ export const metricsPlugin: DnsPlugin<MetricsPluginState & DnsKernelContext> = {
       });
     });
 
-    // Listen for parsed response events to record timing
+    // A response arrived: record its duration ('query-duration') and drop the timer
+    kernel.on('response', async (data: { queryId: string | number }) => {
+      stopTimer(kernel, String(data.queryId));
+    });
+
+    // The query finished on any path (answer, error, timeout, abort): drop
+    // the timer if no response stopped it, so the map does not grow unbounded
+    kernel.on('query-end', async (data: { queryId: string | number }) => {
+      const timers = kernel.getState('timers') as Map<string, unknown>;
+      timers.delete(String(data.queryId));
+    });
+
+    // Listen for parsed response events to record counts
     kernel.on(
       'parsed-response',
       async (data: { query: { name: string; type: string }; response: { answers: unknown[] } }) => {

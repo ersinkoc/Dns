@@ -46,6 +46,8 @@ export type {
   DnsQuery,
   CacheStats,
   ResolverStats,
+  HealthCheckOptions,
+  ServerHealth,
   PluginContext,
   KernelEvent,
   DnsPlugin,
@@ -62,7 +64,6 @@ export type { DnsKernelContext, PluginKernel } from './kernel.js';
 
 // Resolver
 import { createResolver as createDnsResolver, DnsResolver } from './core/resolver.js';
-import { ipToReverse } from './utils/ip.js';
 import type { RecordType, RecordTypeMap, QueryOptions, ResolverOptions } from './types.js';
 export { DnsResolver, createResolver } from './core/resolver.js';
 
@@ -175,9 +176,9 @@ export interface DefaultDns {
   /** Resolve DNS records for a domain (returns only records). */
   resolve<T extends RecordType>(domain: string, type: T, options?: QueryOptions): Promise<RecordTypeMap[T][]>;
   /** Reverse DNS lookup (first PTR record, or `''` if none). */
-  reverse(ip: string): Promise<string>;
+  reverse(ip: string, options?: QueryOptions): Promise<string>;
   /** Reverse DNS lookup with all PTR records. */
-  reverseAll(ip: string): Promise<string[]>;
+  reverseAll(ip: string, options?: QueryOptions): Promise<string[]>;
 }
 
 /**
@@ -237,37 +238,5 @@ export const dns: DefaultDns & DnsResolver = Object.assign(_resolver, {
     return result.records;
   },
 
-  /**
-   * Reverse DNS lookup.
-   *
-   * @param ip - IP address
-   * @returns Promise resolving to hostname
-   *
-   * @example
-   * ```typescript
-   * const hostname = await dns.reverse('8.8.8.8');
-   * console.log(hostname); // 'dns.google'
-   * ```
-   */
-  async reverse(ip: string): Promise<string> {
-    const result = await resolveResponse(ipToReverse(ip), 'PTR');
-    return result.records[0] ?? '';
-  },
-
-  /**
-   * Reverse DNS lookup with all PTR records.
-   *
-   * @param ip - IP address
-   * @returns Promise resolving to array of hostnames
-   *
-   * @example
-   * ```typescript
-   * const ptrs = await dns.reverseAll('8.8.8.8');
-   * console.log(ptrs); // ['dns.google']
-   * ```
-   */
-  async reverseAll(ip: string): Promise<string[]> {
-    const result = await resolveResponse(ipToReverse(ip), 'PTR');
-    return result.records;
-  },
+  // `reverse` and `reverseAll` come from DnsResolver (they accept `{ signal }`).
 });

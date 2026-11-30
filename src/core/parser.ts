@@ -11,6 +11,7 @@ import { DnsError } from '../errors.js';
 import { DnsErrorCode } from '../types.js';
 import { decodeName, getRecordTypeName } from './wire.js';
 import { bufferToIPv4, bufferToIPv6 } from '../utils/ip.js';
+import { ascii, offsetOf, readU16, readU32, utf8 } from '../utils/bytes.js';
 
 /**
  * Parse A record data.
@@ -60,7 +61,7 @@ export function parseAAAARecord(rdata: Buffer): string {
 export function parseCNAMERecord(buffer: Buffer, rdata: Buffer): string {
   // rdata contains the compressed domain name
   // We need to decode it from the full buffer
-  const rdataOffset = buffer.indexOf(rdata);
+  const rdataOffset = offsetOf(buffer, rdata);
   const [name] = decodeName(buffer, rdataOffset);
   return name;
 }
@@ -79,7 +80,7 @@ export function parseCNAMERecord(buffer: Buffer, rdata: Buffer): string {
  * ```
  */
 export function parseNSRecord(buffer: Buffer, rdata: Buffer): string {
-  const rdataOffset = buffer.indexOf(rdata);
+  const rdataOffset = offsetOf(buffer, rdata);
   const [name] = decodeName(buffer, rdataOffset);
   return name;
 }
@@ -98,7 +99,7 @@ export function parseNSRecord(buffer: Buffer, rdata: Buffer): string {
  * ```
  */
 export function parsePTRRecord(buffer: Buffer, rdata: Buffer): string {
-  const rdataOffset = buffer.indexOf(rdata);
+  const rdataOffset = offsetOf(buffer, rdata);
   const [name] = decodeName(buffer, rdataOffset);
   return name;
 }
@@ -117,8 +118,8 @@ export function parsePTRRecord(buffer: Buffer, rdata: Buffer): string {
  * ```
  */
 export function parseMXRecord(buffer: Buffer, rdata: Buffer): MxRecord {
-  const rdataOffset = buffer.indexOf(rdata);
-  const priority = rdata.readUInt16BE(0);
+  const rdataOffset = offsetOf(buffer, rdata);
+  const priority = readU16(rdata, 0);
   const [exchange] = decodeName(buffer, rdataOffset + 2);
   return { priority, exchange };
 }
@@ -137,10 +138,10 @@ export function parseMXRecord(buffer: Buffer, rdata: Buffer): MxRecord {
  * ```
  */
 export function parseSRVRecord(buffer: Buffer, rdata: Buffer): SrvRecord {
-  const rdataOffset = buffer.indexOf(rdata);
-  const priority = rdata.readUInt16BE(0);
-  const weight = rdata.readUInt16BE(2);
-  const port = rdata.readUInt16BE(4);
+  const rdataOffset = offsetOf(buffer, rdata);
+  const priority = readU16(rdata, 0);
+  const weight = readU16(rdata, 2);
+  const port = readU16(rdata, 4);
   const [target] = decodeName(buffer, rdataOffset + 6);
   return { priority, weight, port, target };
 }
@@ -159,7 +160,7 @@ export function parseSRVRecord(buffer: Buffer, rdata: Buffer): SrvRecord {
  * ```
  */
 export function parseSOARecord(buffer: Buffer, rdata: Buffer): SoaRecord {
-  const rdataOffset = buffer.indexOf(rdata);
+  const rdataOffset = offsetOf(buffer, rdata);
   let offset = rdataOffset;
 
   const [nsname, newOffset1] = decodeName(buffer, offset);
@@ -168,11 +169,11 @@ export function parseSOARecord(buffer: Buffer, rdata: Buffer): SoaRecord {
   const [hostmaster, newOffset2] = decodeName(buffer, offset);
   offset = newOffset2;
 
-  const serial = buffer.readUInt32BE(offset);
-  const refresh = buffer.readUInt32BE(offset + 4);
-  const retry = buffer.readUInt32BE(offset + 8);
-  const expire = buffer.readUInt32BE(offset + 12);
-  const minttl = buffer.readUInt32BE(offset + 16);
+  const serial = readU32(buffer, offset);
+  const refresh = readU32(buffer, offset + 4);
+  const retry = readU32(buffer, offset + 8);
+  const expire = readU32(buffer, offset + 12);
+  const minttl = readU32(buffer, offset + 16);
 
   return { nsname, hostmaster, serial, refresh, retry, expire, minttl };
 }
@@ -200,7 +201,7 @@ export function parseTXTRecord(rdata: Buffer): string[] {
     if (length === 0) continue;
     if (offset + length > rdata.length) break;
 
-    const text = rdata.toString('utf8', offset, offset + length);
+    const text = utf8(rdata, offset, offset + length);
     texts.push(text);
     offset += length;
   }
@@ -227,8 +228,8 @@ export function parseCAARecord(rdata: Buffer): CaaRecord {
   const tagLength = rdata[1] ?? 0;
   const tagEnd = Math.min(2 + tagLength, rdata.length);
 
-  const tag = rdata.toString('ascii', Math.min(2, rdata.length), tagEnd);
-  const value = rdata.toString('utf8', tagEnd);
+  const tag = ascii(rdata, Math.min(2, rdata.length), tagEnd);
+  const value = utf8(rdata, tagEnd);
 
   return { critical, tag, value };
 }

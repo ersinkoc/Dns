@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-11-30
+
+### Added
+
+- Cancellation: `resolve()`, `reverse()`, `reverseAll()` (resolvers and the default `dns` instance) and `healthCheck()` accept `{ signal }` (`AbortSignal`). Aborting rejects with a `DnsError` with the new code `ABORTED` (the signal's reason is kept as `cause` when it is an `Error`) and releases the socket, timers, queue slot and pending-query entries at once; an already-aborted signal rejects before anything is sent. Aborted queries are not retried and do not mark the server as failed.
+- `maxConcurrent` resolver option (default `Infinity`, i.e. unchanged behavior): at most that many queries are in flight; the rest wait in a FIFO queue. Queue time counts towards the query `timeout`, and queued queries can be aborted. Invalid values throw a `ValidationError`.
+- `resolver.healthCheck(options?)` probes every configured server (or the DoH endpoint) in parallel and returns `ServerHealth[]` (`{ server, healthy, latency, error? }`); results update the server health used for failover/rotation. The `healthCheck` option, previously accepted but ignored, now runs these checks in the background: `true` every 30 seconds, or `{ interval, name, type, timeout }` (unref'd timer, stopped by `destroy()`).
+- `DnsResolver#reverse(ip, options?)` and `DnsResolver#reverseAll(ip, options?)` on every resolver (previously only on the default `dns` instance).
+- Browser build: a `browser` export condition for `@oxog/dns` and `@oxog/dns/plugins`, and an explicit `@oxog/dns/browser` entry. It contains no Node built-ins and does not need `Buffer`; DNS-over-HTTPS works with the global `fetch` and `Uint8Array` and is the default transport there. UDP/TCP reject with the new `NOT_SUPPORTED` code. The Node entries are unchanged.
+- New `DnsErrorCode` values `ABORTED`, `DESTROYED` and `NOT_SUPPORTED`; `DnsError.aborted()` and `DnsError.destroyed()` factories; `HealthCheckOptions` and `ServerHealth` types; a `query-end` kernel event emitted when a query finishes on any path.
+- The `metrics` plugin records `query-duration` for every answered query.
+
+### Fixed
+
+- Calling `resolve()` (or `reverse()`, `reverseAll()`, `healthCheck()`) after `destroy()` rejects with a `DnsError` (`DESTROYED`) instead of a `TypeError`; queries in progress when `destroy()` is called reject with `DESTROYED` instead of running to their timeout.
+- The `metrics` plugin no longer leaks one timer entry per query: entries are removed when the query is answered, fails, times out or is aborted.
+- The wire-format code (`encodeQuery`, `decodeResponse`, the record parsers, `bufferToIPv6`, `ipv4ToBuffer`, `ipv6ToBuffer`) and the DoH plugin helpers work on plain `Uint8Array`s when no global `Buffer` exists (they return `Buffer`s on Node, as before).
+
 ## [1.1.0] - 2026-11-30
 
 ### Fixed
