@@ -234,21 +234,18 @@ describe('compressIPv6', () => {
   });
 
   it('should compress all zeros', () => {
-    // The implementation compresses sequences of 2+ zeros
-    // With leading zeros, the result after trimming may keep some leading zeros
-    expect(compressIPv6('0000:0000:0000:0000:0000:0000:0000:0001')).toBe('0001');
-    // When all groups are zeros, after compression and trimming we get empty string
-    expect(compressIPv6('0000:0000:0000:0000:0000:0000:0000:0000')).toBe('');
+    // Leading run of zero groups keeps the '::' prefix
+    expect(compressIPv6('0000:0000:0000:0000:0000:0000:0000:0001')).toBe('::0001');
+    // The unspecified address
+    expect(compressIPv6('0000:0000:0000:0000:0000:0000:0000:0000')).toBe('::');
   });
 
   it('should compress trailing zeros', () => {
-    // The implementation returns just the non-zero parts if trailing
-    expect(compressIPv6('2001:db8:0:0:0:0:0:0')).toBe('2001:db8');
+    expect(compressIPv6('2001:db8:0:0:0:0:0:0')).toBe('2001:db8::');
   });
 
   it('should compress leading zeros', () => {
-    // The implementation returns just the non-zero parts if leading
-    expect(compressIPv6('0:0:0:0:0:0:0:1')).toBe('1');
+    expect(compressIPv6('0:0:0:0:0:0:0:1')).toBe('::1');
   });
 
   it('should not compress if less than 2 consecutive zeros', () => {
@@ -286,8 +283,7 @@ describe('bufferToIPv6', () => {
   it('should convert buffer to compressed IPv6 string', () => {
     const buffer = Buffer.from([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                                 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01]);
-    // Note: the implementation returns just the non-zero part when it's a single value
-    expect(bufferToIPv6(buffer)).toBe('1');
+    expect(bufferToIPv6(buffer)).toBe('::1');
   });
 
   it('should handle different addresses', () => {

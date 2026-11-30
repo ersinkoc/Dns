@@ -7,7 +7,7 @@
  */
 
 import type { DnsPlugin } from '../../types.js';
-import type { DnsKernelContext } from '../../kernel.js';
+import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
 import type { DnsQuery } from '../../types.js';
 import { DnsKernel } from '../../kernel.js';
 import { parseRecords, isNXDOMAIN, isSERVFAIL, getMinTtl, sortSRVRecords } from '../../core/parser.js';
@@ -75,6 +75,10 @@ export const recordParserPlugin: DnsPlugin<ParserState & DnsKernelContext> = {
       const query = state.get(queryId);
       if (!query) return;
 
+      // A query receives one response; forget it on every path (including
+      // NXDOMAIN/SERVFAIL/parse errors) so the map does not grow unbounded.
+      state.delete(queryId);
+
       try {
         // Decode response
         const response = decodeResponse(buffer);
@@ -92,14 +96,14 @@ export const recordParserPlugin: DnsPlugin<ParserState & DnsKernelContext> = {
         }
 
         // Parse records
-        const records = parseRecords(buffer, response, query.type);
+        let records = parseRecords(buffer, response, query.type);
 
         // Get minimum TTL
         const ttl = getMinTtl(response);
 
         // Sort SRV records if requested
         if (query.type === 'SRV' && query.options?.sortSrv) {
-          sortSRVRecords(records as Parameters<typeof sortSRVRecords>[0]);
+          records = sortSRVRecords(records as Parameters<typeof sortSRVRecords>[0]) as typeof records;
         }
 
         // Emit parsed response
@@ -109,9 +113,6 @@ export const recordParserPlugin: DnsPlugin<ParserState & DnsKernelContext> = {
           ttl,
           response,
         } as never);
-
-        // Clean up
-        state.delete(queryId);
       } catch (error) {
         await kernel.emit('error', error);
       }
@@ -136,7 +137,7 @@ export const recordParserPlugin: DnsPlugin<ParserState & DnsKernelContext> = {
  * ```
  */
 export function getParsedResponse(
-  kernel: DnsKernel<ParserState & DnsKernelContext>,
+  kernel: PluginKernel,
   key: string,
 ): ParsedResponse | undefined {
   const state = kernel.getState('responses');
@@ -157,7 +158,7 @@ export function getParsedResponse(
  * ```
  */
 export function setParsedResponse(
-  kernel: DnsKernel<ParserState & DnsKernelContext>,
+  kernel: PluginKernel,
   key: string,
   response: ParsedResponse,
 ): void {
@@ -179,6 +180,6 @@ export function setParsedResponse(
  * clearParsedResponses(kernel);
  * ```
  */
-export function clearParsedResponses(kernel: DnsKernel<ParserState & DnsKernelContext>): void {
+export function clearParsedResponses(kernel: PluginKernel): void {
   kernel.setState('responses', new Map());
 }

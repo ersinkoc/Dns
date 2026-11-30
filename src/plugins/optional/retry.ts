@@ -7,8 +7,7 @@
  */
 
 import type { DnsPlugin } from '../../types.js';
-import type { DnsKernelContext } from '../../kernel.js';
-import { DnsKernel } from '../../kernel.js';
+import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
 
 /**
  * Retry plugin state.
@@ -94,7 +93,7 @@ export const retryPlugin: DnsPlugin<RetryPluginState & DnsKernelContext> = {
  * const delay = calculateDelay(kernel, 0); // First retry
  * ```
  */
-export function calculateDelay(kernel: DnsKernel<RetryPluginState & DnsKernelContext>, attempt: number): number {
+export function calculateDelay(kernel: PluginKernel, attempt: number): number {
   const baseDelay = kernel.getState('retryDelay') as number;
   const backoff = kernel.getState('backoff') as 'exponential' | 'linear' | 'constant';
 
@@ -134,7 +133,7 @@ export function sleep(ms: number): Promise<void> {
  * resetRetryCounter(kernel);
  * ```
  */
-export function resetRetryCounter(kernel: DnsKernel<RetryPluginState & DnsKernelContext>): void {
+export function resetRetryCounter(kernel: PluginKernel): void {
   kernel.setState('currentRetry', 0);
 }
 
@@ -149,7 +148,7 @@ export function resetRetryCounter(kernel: DnsKernel<RetryPluginState & DnsKernel
  * const count = getRetryCount(kernel);
  * ```
  */
-export function getRetryCount(kernel: DnsKernel<RetryPluginState & DnsKernelContext>): number {
+export function getRetryCount(kernel: PluginKernel): number {
   return kernel.getState('currentRetry') as number;
 }
 
@@ -164,7 +163,7 @@ export function getRetryCount(kernel: DnsKernel<RetryPluginState & DnsKernelCont
  * setMaxRetries(kernel, 5);
  * ```
  */
-export function setMaxRetries(kernel: DnsKernel<RetryPluginState & DnsKernelContext>, maxRetries: number): void {
+export function setMaxRetries(kernel: PluginKernel, maxRetries: number): void {
   kernel.setState('maxRetries', Math.max(0, maxRetries));
 }
 
@@ -179,7 +178,7 @@ export function setMaxRetries(kernel: DnsKernel<RetryPluginState & DnsKernelCont
  * setRetryDelay(kernel, 200);
  * ```
  */
-export function setRetryDelay(kernel: DnsKernel<RetryPluginState & DnsKernelContext>, delay: number): void {
+export function setRetryDelay(kernel: PluginKernel, delay: number): void {
   kernel.setState('retryDelay', Math.max(0, delay));
 }
 
@@ -195,7 +194,7 @@ export function setRetryDelay(kernel: DnsKernel<RetryPluginState & DnsKernelCont
  * ```
  */
 export function setBackoffStrategy(
-  kernel: DnsKernel<RetryPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   backoff: 'exponential' | 'linear' | 'constant',
 ): void {
   kernel.setState('backoff', backoff);
@@ -216,7 +215,7 @@ export function setBackoffStrategy(
  * ```
  */
 export async function withRetry<T>(
-  kernel: DnsKernel<RetryPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   fn: () => Promise<T>,
 ): Promise<T> {
   const maxRetries = kernel.getState('maxRetries') as number;

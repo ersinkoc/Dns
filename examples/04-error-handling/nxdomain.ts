@@ -13,8 +13,8 @@ async function main() {
   const nonExistentDomain = 'this-domain-definitely-does-not-exist-12345.com';
 
   try {
-    const result = await dns.resolve(nonExistentDomain, 'A');
-    console.log('Success:', result.records);
+    const records = await dns.resolve(nonExistentDomain, 'A');
+    console.log('Success:', records);
   } catch (error) {
     if (error instanceof DnsError) {
       if (error.code === DnsErrorCode.NXDOMAIN) {

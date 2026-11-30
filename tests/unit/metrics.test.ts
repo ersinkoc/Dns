@@ -71,7 +71,7 @@ describe('Metrics Recording', () => {
     const metrics = getMetrics(kernel, 'query-time');
     expect(metrics).toBeDefined();
     expect(metrics.length).toBe(1);
-    expect(metrics[0].value).toBe(100);
+    expect(metrics[0]!.value).toBe(100);
   });
 });
 
@@ -202,7 +202,7 @@ describe('Metrics Statistics', () => {
     const summary = getMetricsSummary(kernel);
     expect(summary).toBeDefined();
     expect(summary['query']).toBeDefined();
-    expect(summary['query'].count).toBe(2);
+    expect(summary['query']!.count).toBe(2);
     expect(summary['query-time']).toBeDefined();
   });
 });
@@ -272,7 +272,7 @@ describe('Metrics Timers', () => {
   it('should start timer', () => {
     startTimer(kernel, 'test-id', { name: 'example.com', type: 'A' });
 
-    const timers = kernel.getState('timers');
+    const timers = kernel.getState('timers') as Map<string, unknown>;
     expect(timers).toBeDefined();
     expect(timers.size).toBe(1);
   });
@@ -286,7 +286,7 @@ describe('Metrics Timers', () => {
     expect(duration).toBeDefined();
     expect(duration).toBeGreaterThanOrEqual(10);
 
-    const timers = kernel.getState('timers');
+    const timers = kernel.getState('timers') as Map<string, unknown>;
     expect(timers.size).toBe(0);
   });
 
@@ -302,8 +302,8 @@ describe('Metrics Timers', () => {
 
     const metrics = getMetrics(kernel, 'query-duration');
     expect(metrics.length).toBeGreaterThan(0);
-    expect(metrics[0].labels.domain).toBe('example.com');
-    expect(metrics[0].labels.type).toBe('A');
+    expect(metrics[0]!.labels!.domain).toBe('example.com');
+    expect(metrics[0]!.labels!.type).toBe('A');
   });
 });
 
@@ -353,9 +353,9 @@ describe('Metrics Aggregation', () => {
 
     const summary = getMetricsSummary(kernel);
     expect(summary['query-time']).toBeDefined();
-    expect(summary['query-time'].count).toBe(5);
-    expect(summary['query-time'].min).toBe(0);
-    expect(summary['query-time'].max).toBe(400);
+    expect(summary['query-time']!.count).toBe(5);
+    expect(summary['query-time']!.min).toBe(0);
+    expect(summary['query-time']!.max).toBe(400);
   });
 });
 
@@ -376,7 +376,7 @@ describe('Metrics Labels', () => {
     });
 
     const metrics = getMetrics(kernel, 'query');
-    expect(metrics[0].labels).toEqual({
+    expect(metrics[0]!.labels).toEqual({
       domain: 'example.com',
       type: 'A',
       custom: 'value'
@@ -392,7 +392,7 @@ describe('Metrics Labels', () => {
     });
 
     const metrics = getMetrics(kernel, 'query');
-    expect(metrics[0].labels).toEqual({});
+    expect(metrics[0]!.labels).toEqual({});
   });
 });
 
@@ -422,7 +422,7 @@ describe('Metrics Plugin Events', () => {
 
     const metrics = getMetrics(kernel, 'queries-total');
     expect(metrics.length).toBeGreaterThan(0);
-    expect(metrics[0].labels.type).toBe('A');
+    expect(metrics[0]!.labels!.type).toBe('A');
   });
 
   it('should record answers-total metric on parsed-response', async () => {
@@ -433,8 +433,8 @@ describe('Metrics Plugin Events', () => {
 
     const metrics = getMetrics(kernel, 'answers-total');
     expect(metrics.length).toBeGreaterThan(0);
-    expect(metrics[0].value).toBe(5);
-    expect(metrics[0].labels.domain).toBe('example.com');
+    expect(metrics[0]!.value).toBe(5);
+    expect(metrics[0]!.labels!.domain).toBe('example.com');
   });
 
   it('should record errors-total metric on error event', async () => {
@@ -445,8 +445,8 @@ describe('Metrics Plugin Events', () => {
 
     const metrics = getMetrics(kernel, 'errors-total');
     expect(metrics.length).toBeGreaterThan(0);
-    expect(metrics[0].value).toBe(1);
-    expect(metrics[0].labels.type).toBe('TestError');
+    expect(metrics[0]!.value).toBe(1);
+    expect(metrics[0]!.labels!.type).toBe('TestError');
   });
 
   it('should handle multiple query events', async () => {
@@ -486,7 +486,7 @@ describe('Metrics Trimming', () => {
     // Should be trimmed to maxMetrics
     expect(metrics.length).toBe(5);
     // Should keep the most recent metrics
-    expect(metrics[metrics.length - 1].value).toBe(9);
+    expect(metrics[metrics.length - 1]!.value).toBe(9);
   });
 
   it('should keep most recent metrics when trimming', () => {
@@ -551,10 +551,10 @@ describe('Metrics Summary Edge Cases', () => {
 
     const summary = getMetricsSummary(kernel);
     expect(summary['single-metric']).toBeDefined();
-    expect(summary['single-metric'].count).toBe(1);
-    expect(summary['single-metric'].min).toBe(42);
-    expect(summary['single-metric'].max).toBe(42);
-    expect(summary['single-metric'].avg).toBe(42);
+    expect(summary['single-metric']!.count).toBe(1);
+    expect(summary['single-metric']!.min).toBe(42);
+    expect(summary['single-metric']!.max).toBe(42);
+    expect(summary['single-metric']!.avg).toBe(42);
   });
 
   it('should include metrics with zero values', () => {
@@ -689,7 +689,7 @@ describe('Metrics parsed-response edge cases', () => {
 
     const answersMetrics = getMetrics(kernel, 'answers-total');
     expect(answersMetrics.length).toBeGreaterThan(0);
-    expect(answersMetrics[0].value).toBe(0);
+    expect(answersMetrics[0]!.value).toBe(0);
   });
 });
 
@@ -707,7 +707,7 @@ describe('Metrics summary fallback path', () => {
 
     // The empty-metric should still be in the summary
     expect(summary['empty-metric']).toBeDefined();
-    expect(summary['empty-metric'].count).toBe(0);
-    expect(summary['empty-metric'].sum).toBe(0);
+    expect(summary['empty-metric']!.count).toBe(0);
+    expect(summary['empty-metric']!.sum).toBe(0);
   });
 });

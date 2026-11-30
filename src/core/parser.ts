@@ -196,7 +196,8 @@ export function parseTXTRecord(rdata: Buffer): string[] {
   while (offset < rdata.length) {
     const length = rdata[offset]!;
     offset++;
-    if (length === 0) break;
+    // An empty <character-string> is legal; skip it instead of dropping the rest.
+    if (length === 0) continue;
     if (offset + length > rdata.length) break;
 
     const text = rdata.toString('utf8', offset, offset + length);
@@ -220,16 +221,14 @@ export function parseTXTRecord(rdata: Buffer): string[] {
  * ```
  */
 export function parseCAARecord(rdata: Buffer): CaaRecord {
-  const flags = rdata[0]!;
+  // RFC 8659 section 4.1: flags (1 octet), tag length (1 octet), tag, value
+  const flags = rdata[0] ?? 0;
   const critical = (flags & 0x80) === 0x80;
+  const tagLength = rdata[1] ?? 0;
+  const tagEnd = Math.min(2 + tagLength, rdata.length);
 
-  let tagOffset = 1;
-  while (tagOffset < rdata.length && rdata[tagOffset] !== 0) {
-    tagOffset++;
-  }
-
-  const tag = rdata.toString('ascii', 1, tagOffset);
-  const value = rdata.toString('utf8', tagOffset + 1);
+  const tag = rdata.toString('ascii', Math.min(2, rdata.length), tagEnd);
+  const value = rdata.toString('utf8', tagEnd);
 
   return { critical, tag, value };
 }
@@ -278,7 +277,9 @@ export function parseRecord(
     case 6: // SOA
       return parseSOARecord(buffer, record.rdata) as RecordTypeMap['SOA'];
     case 16: // TXT
-      return parseTXTRecord(record.rdata)[0]! as RecordTypeMap['TXT'];
+      // A TXT record may consist of several <character-string>s (e.g. long
+      // SPF/DKIM values); they form one logical value (RFC 7208 section 3.3).
+      return parseTXTRecord(record.rdata).join('') as RecordTypeMap['TXT'];
     case 257: // CAA
       return parseCAARecord(record.rdata) as RecordTypeMap['CAA'];
     default:

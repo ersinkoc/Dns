@@ -254,7 +254,11 @@ export interface DnssecOptions {
  * ```
  */
 export interface ResolverOptions {
-  /** DNS servers to query (default: system DNS) */
+  /**
+   * DNS servers to query (default: `['8.8.8.8', '1.1.1.1']`). IPv4/IPv6
+   * addresses or host names, optionally with a port (`'127.0.0.1:5353'`,
+   * `'[::1]:5353'`).
+   */
   servers?: string[];
   /** Query timeout in milliseconds (default: 5000) */
   timeout?: number;

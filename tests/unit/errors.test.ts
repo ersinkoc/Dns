@@ -3,19 +3,20 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { DnsErrorCode } from '../../src/types.js';
 import { DnsError, ValidationError, PluginError } from '../../src/errors.js';
 
 describe('DnsError', () => {
   describe('constructor', () => {
     it('should create error with code and message', () => {
-      const error = new DnsError('TIMEOUT', 'Query timed out');
+      const error = new DnsError(DnsErrorCode.TIMEOUT, 'Query timed out');
       expect(error.code).toBe('TIMEOUT');
       expect(error.message).toBe('Query timed out');
       expect(error.name).toBe('DnsError');
     });
 
     it('should include domain and record type', () => {
-      const error = new DnsError('NXDOMAIN', 'Domain does not exist', {
+      const error = new DnsError(DnsErrorCode.NXDOMAIN, 'Domain does not exist', {
         domain: 'example.com',
         recordType: 'A',
       });
@@ -26,7 +27,7 @@ describe('DnsError', () => {
 
     it('should include cause', () => {
       const cause = new Error('Original error');
-      const error = new DnsError('NETWORK_ERROR', 'Network error', { cause });
+      const error = new DnsError(DnsErrorCode.NETWORK_ERROR, 'Network error', { cause });
 
       expect(error.cause).toBe(cause);
     });
@@ -77,7 +78,7 @@ describe('DnsError', () => {
   describe('toJSON', () => {
     it('should convert to JSON', () => {
       const cause = new Error('Original');
-      const error = new DnsError('TIMEOUT', 'Query timed out', {
+      const error = new DnsError(DnsErrorCode.TIMEOUT, 'Query timed out', {
         domain: 'example.com',
         recordType: 'A',
         cause,

@@ -43,6 +43,22 @@ export interface DnsKernelContext {
 }
 
 /**
+ * A kernel of any context type.
+ *
+ * Plugin helper functions (`cacheGet`, `getRetryCount`, `getNextResolver`, ...)
+ * accept any kernel, including one created with `createKernel()`, because
+ * plugin state is stored dynamically under string keys.
+ *
+ * @example
+ * ```typescript
+ * const kernel: PluginKernel = createKernel();
+ * kernel.use(retryPlugin);
+ * getRetryCount(kernel); // 0
+ * ```
+ */
+export type PluginKernel = DnsKernel<any>;
+
+/**
  * DNS Micro-Kernel class.
  *
  * Manages plugins, events, and the DNS resolution lifecycle.

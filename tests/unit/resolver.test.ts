@@ -2,32 +2,18 @@
  * DNS Resolver tests
  */
 
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { DnsResolver, createResolver } from '../../src/core/resolver.js';
 import { DnsKernel } from '../../src/kernel.js';
 import { DnsError } from '../../src/errors.js';
-import dgram from 'node:dgram';
 
-// Mock dgram module
-vi.mock('node:dgram', () => ({
-  default: {
-    createSocket: vi.fn(() => ({
-      send: vi.fn((buffer, port, host, callback) => callback?.()),
-      on: vi.fn(function (this: any, event: string, handler: (...args: any[]) => void) {
-        this._handlers = this._handlers || {};
-        this._handlers[event] = handler;
-        return this;
-      }),
-      close: vi.fn(function (this: any) {
-        this._closed = true;
-      }),
-      _emit: function (this: any, event: string, ...args: any[]) {
-        const handler = this._handlers?.[event];
-        if (handler) handler(...args);
-      },
-    })),
-  },
-}));
+// Resolver instances in this file never reach a real DNS server: tests that
+// send queries point at a local port with nothing listening. End-to-end
+// behaviour is covered in resolver-network.test.ts.
+async function deadServer(): Promise<string> {
+  const { unusedPort } = await import('../helpers/fake-dns-server.js');
+  return `127.0.0.1:${await unusedPort()}`;
+}
 
 describe('DnsResolver', () => {
   let resolver: DnsResolver;
@@ -253,106 +239,38 @@ describe('DnsResolver', () => {
       await expect(resolver.resolve('.example.com', 'A')).rejects.toThrow(DnsError);
     });
 
-    it('should throw error for domain ending with dot', async () => {
-      await expect(resolver.resolve('example.com.', 'A')).rejects.toThrow(DnsError);
+    it('should throw error for domain with consecutive dots', async () => {
+      await expect(resolver.resolve('example..com', 'A')).rejects.toThrow(DnsError);
     });
 
     it('should throw error for domain with invalid characters', async () => {
       await expect(resolver.resolve('example$.com', 'A')).rejects.toThrow(DnsError);
     });
 
-    it('should increment total queries stat', async () => {
-      try {
-        await resolver.resolve('example.com', 'A');
-      } catch {
-        // Expected to fail due to mock
-      }
-      const stats = resolver.getStats();
-      expect(stats.totalQueries).toBe(1);
+    it('should not count invalid queries in stats', async () => {
+      await expect(resolver.resolve('example$.com', 'A')).rejects.toThrow(DnsError);
+      expect(resolver.getStats().totalQueries).toBe(0);
     });
 
-    it('should update stats on successful query', async () => {
-      // This test verifies the stats tracking structure
-      const statsBefore = resolver.getStats();
-      expect(statsBefore.totalQueries).toBe(0);
-
-      try {
-        await resolver.resolve('example.com', 'A');
-      } catch {
-        // Expected
-      }
-
-      const statsAfter = resolver.getStats();
-      expect(statsAfter.totalQueries).toBe(1);
+    it('should count failed queries in stats', async () => {
+      const r = new DnsResolver({ servers: [await deadServer()], timeout: 50, retries: 0 });
+      await expect(r.resolve('example.com', 'A')).rejects.toThrow(DnsError);
+      await expect(r.resolve('EXAMPLE.COM', 'A', { noCache: true })).rejects.toThrow(DnsError);
+      expect(r.getStats()).toMatchObject({ totalQueries: 2, successfulQueries: 0, failedQueries: 2 });
+      expect(r.getCacheStats()).toMatchObject({ hits: 0, misses: 2 });
+      await r.destroy();
     });
 
-    it('should update stats on failed query', async () => {
-      // The validation happens before stats are incremented, so we need to test with a valid domain that fails during execution
-      // For now, just verify that calling resolve with valid domain increments the counter
-      try {
-        await resolver.resolve('test-domain.com', 'A');
-      } catch {
-        // Expected to fail during execution (not validation)
-      }
-      const stats = resolver.getStats();
-      expect(stats.totalQueries).toBeGreaterThanOrEqual(1);
-    });
-
-    it('should handle noCache option', async () => {
-      // Verify the option is accepted
-      try {
-        await resolver.resolve('example.com', 'A', { noCache: true });
-      } catch {
-        // Expected to fail due to mock
-      }
-    });
-
-    it('should handle custom timeout option', async () => {
-      // Use shorter timeout for testing
-      const r = new DnsResolver({ timeout: 100 });
-      try {
-        await r.resolve('example.com', 'A', { timeout: 50 });
-      } catch {
-        // Expected to timeout
-      }
-    }, 10000);
-
-    it('should normalize domain', async () => {
-      try {
-        await resolver.resolve('EXAMPLE.COM', 'A');
-      } catch {
-        // Expected
-      }
-      const stats = resolver.getStats();
-      expect(stats.totalQueries).toBeGreaterThanOrEqual(1);
-    });
-
-    it('should handle different record types', async () => {
-      const types = ['A', 'AAAA', 'MX', 'TXT', 'CNAME', 'NS', 'PTR', 'SOA', 'SRV', 'CAA'] as const;
-
-      for (const type of types) {
-        try {
-          await resolver.resolve('example.com', type);
-        } catch {
-          // Expected
-        }
-      }
-
-      const stats = resolver.getStats();
-      expect(stats.totalQueries).toBeGreaterThanOrEqual(types.length);
-    }, 60000);
-
-    it('should handle concurrent queries', async () => {
-      const promises = [
-        resolver.resolve('example1.com', 'A').catch(() => {}),
-        resolver.resolve('example2.com', 'A').catch(() => {}),
-        resolver.resolve('example3.com', 'A').catch(() => {}),
-      ];
-
-      await Promise.all(promises);
-
-      const stats = resolver.getStats();
-      expect(stats.totalQueries).toBeGreaterThanOrEqual(3);
+    it('should handle concurrent failing queries', async () => {
+      const r = new DnsResolver({ servers: [await deadServer()], timeout: 50, retries: 0 });
+      const results = await Promise.allSettled([
+        r.resolve('example1.com', 'A'),
+        r.resolve('example2.com', 'AAAA'),
+        r.resolve('example3.com', 'MX'),
+      ]);
+      expect(results.every((x) => x.status === 'rejected')).toBe(true);
+      expect(r.getStats().failedQueries).toBe(3);
+      await r.destroy();
     });
   });
 
@@ -644,23 +562,10 @@ describe('Resolver edge cases', () => {
     expect(() => resolver.clearCache('', 'A')).not.toThrow();
   });
 
-  it('should handle very long domain names', async () => {
+  it('should reject names longer than 253 characters', async () => {
     const resolver = new DnsResolver();
-    const longDomain = 'a'.repeat(50) + '.com';
-    try {
-      await resolver.resolve(longDomain, 'A');
-    } catch {
-      // May fail due to validation or mock
-    }
-  });
-
-  it('should handle domain with subdomains', async () => {
-    const resolver = new DnsResolver();
-    try {
-      await resolver.resolve('sub.sub.sub.example.com', 'A');
-    } catch {
-      // Expected
-    }
+    const longDomain = `${'a'.repeat(60)}.`.repeat(5) + 'com';
+    await expect(resolver.resolve(longDomain, 'A')).rejects.toMatchObject({ code: 'INVALID_QUERY' });
   });
 
   it('should handle rapid cache clears', () => {
@@ -687,18 +592,15 @@ describe('Resolver with cache enabled', () => {
       expiresAt: Date.now() + 300000,
     });
 
-    try {
-      await resolver.resolve('example.com', 'A');
-    } catch {
-      // May fail due to mock
-    }
+    const result = await resolver.resolve('example.com', 'A');
+    expect(result).toMatchObject({ records: ['93.184.216.34'], cached: true, resolver: 'cache' });
 
     const stats = resolver.getCacheStats();
-    expect(stats.hits).toBeGreaterThan(0);
+    expect(stats.hits).toBe(1);
   });
 
   it('should respect noCache option', async () => {
-    const resolver = new DnsResolver({ cache: { enabled: true } });
+    const resolver = new DnsResolver({ cache: { enabled: true }, servers: [await deadServer()], timeout: 50, retries: 0 });
     const state = resolver.kernel.context.customState;
     const cache = state.cache as Map<string, unknown>;
 
@@ -710,21 +612,18 @@ describe('Resolver with cache enabled', () => {
       expiresAt: Date.now() + 300000,
     });
 
-    try {
-      await resolver.resolve('example.com', 'A', { noCache: true });
-    } catch {
-      // Expected to bypass cache
-    }
+    // Bypasses the cached entry and goes to the (unreachable) server
+    await expect(resolver.resolve('example.com', 'A', { noCache: true })).rejects.toMatchObject({ code: 'TIMEOUT' });
 
-    // With noCache, should still increment queries
     const stats = resolver.getStats();
     expect(stats.totalQueries).toBe(1);
+    expect(resolver.getCacheStats().hits).toBe(0);
   });
 });
 
 describe('Resolver state persistence', () => {
   it('should persist stats across multiple queries', async () => {
-    const resolver = new DnsResolver({ timeout: 100 });
+    const resolver = new DnsResolver({ servers: [await deadServer()], timeout: 20, retries: 0 });
 
     for (let i = 0; i < 5; i++) {
       try {
@@ -739,7 +638,7 @@ describe('Resolver state persistence', () => {
   }, 60000);
 
   it('should persist cache stats across queries', async () => {
-    const resolver = new DnsResolver({ timeout: 100 });
+    const resolver = new DnsResolver({ servers: [await deadServer()], timeout: 20, retries: 0 });
 
     for (let i = 0; i < 3; i++) {
       try {
@@ -752,237 +651,6 @@ describe('Resolver state persistence', () => {
     const cacheStats = resolver.getCacheStats();
     expect(cacheStats.hits + cacheStats.misses).toBeGreaterThanOrEqual(3);
   }, 60000);
-});
-
-describe('Resolver UDP send error handling', () => {
-  it('should handle socket.send error', async () => {
-    const mockSocket = {
-      send: vi.fn((buffer: Buffer, port: number, host: string, callback: () => void) => {
-        // Simulate send error
-        callback(); // Call callback first to simulate completion
-        // But the callback with error is handled in the actual implementation
-      }),
-      on: vi.fn(function (this: any, event: string, handler: (...args: any[]) => void) {
-        this._handlers = this._handlers || {};
-        this._handlers[event] = handler;
-        return this;
-      }),
-      close: vi.fn(function (this: any) {
-        this._closed = true;
-      }),
-      _emit: function (this: any, event: string, ...args: any[]) {
-        const handler = this._handlers?.[event];
-        if (handler) handler(...args);
-      },
-    };
-
-    // Mock dgram.createSocket to return our mock socket
-    const dgramMock = await import('node:dgram');
-    vi.spyOn(dgramMock.default, 'createSocket').mockReturnValue(mockSocket as never);
-
-    const resolver = new DnsResolver({ timeout: 100 });
-
-    try {
-      await resolver.resolve('example.com', 'A');
-    } catch (error) {
-      // May throw network error
-      expect(error).toBeDefined();
-    }
-
-    await resolver.destroy();
-  });
-
-  it('should handle socket.send exception', async () => {
-    const mockSocket = {
-      send: vi.fn(() => {
-        throw new Error('Send failed');
-      }),
-      on: vi.fn(function (this: any, event: string, handler: (...args: any[]) => void) {
-        this._handlers = this._handlers || {};
-        this._handlers[event] = handler;
-        return this;
-      }),
-      close: vi.fn(function (this: any) {
-        this._closed = true;
-      }),
-      _emit: function (this: any, event: string, ...args: any[]) {
-        const handler = this._handlers?.[event];
-        if (handler) handler(...args);
-      },
-    };
-
-    const dgramMock = await import('node:dgram');
-    vi.spyOn(dgramMock.default, 'createSocket').mockReturnValue(mockSocket as never);
-
-    const resolver = new DnsResolver({ timeout: 100 });
-
-    try {
-      await resolver.resolve('example.com', 'A');
-    } catch (error) {
-      expect(error).toBeDefined();
-    }
-
-    await resolver.destroy();
-  });
-
-  it('should handle socket error event', async () => {
-    let errorHandler: ((err: Error) => void) | undefined;
-
-    const mockSocket = {
-      send: vi.fn((buffer: Buffer, port: number, host: string, callback: (err?: Error) => void) => {
-        // Don't call callback, let the error handler be triggered
-      }),
-      on: vi.fn(function (this: any, event: string, handler: (...args: any[]) => void) {
-        this._handlers = this._handlers || {};
-        this._handlers[event] = handler;
-        if (event === 'error') {
-          errorHandler = handler;
-        }
-        return this;
-      }),
-      close: vi.fn(function (this: any) {
-        this._closed = true;
-      }),
-    };
-
-    const dgramMock = await import('node:dgram');
-    vi.spyOn(dgramMock.default, 'createSocket').mockReturnValue(mockSocket as never);
-
-    const resolver = new DnsResolver({ timeout: 5000 });
-
-    const resolvePromise = resolver.resolve('example.com', 'A');
-
-    // Trigger the error handler after socket is set up
-    await new Promise(resolve => setTimeout(resolve, 10));
-    if (errorHandler) {
-      errorHandler(new Error('Socket error'));
-    }
-
-    await expect(resolvePromise).rejects.toThrow();
-
-    await resolver.destroy();
-  });
-
-  it('should handle socket.send callback with error', async () => {
-    const mockSocket = {
-      send: vi.fn((buffer: Buffer, port: number, host: string, callback: (err?: Error) => void) => {
-        // Call callback with an error
-        callback(new Error('Send callback error'));
-      }),
-      on: vi.fn(function (this: any, event: string, handler: (...args: any[]) => void) {
-        this._handlers = this._handlers || {};
-        this._handlers[event] = handler;
-        return this;
-      }),
-      close: vi.fn(function (this: any) {
-        this._closed = true;
-      }),
-    };
-
-    const dgramMock = await import('node:dgram');
-    vi.spyOn(dgramMock.default, 'createSocket').mockReturnValue(mockSocket as never);
-
-    const resolver = new DnsResolver({ timeout: 5000 });
-
-    await expect(resolver.resolve('example.com', 'A')).rejects.toThrow();
-
-    await resolver.destroy();
-  });
-
-  it('should handle successful DNS response via message event', async () => {
-    let messageHandler: ((msg: Buffer) => void) | undefined;
-
-    const mockSocket = {
-      send: vi.fn((buffer: Buffer, port: number, host: string, callback: (err?: Error) => void) => {
-        // Successfully send
-        callback();
-      }),
-      on: vi.fn(function (this: any, event: string, handler: (...args: any[]) => void) {
-        this._handlers = this._handlers || {};
-        this._handlers[event] = handler;
-        if (event === 'message') {
-          messageHandler = handler as (msg: Buffer) => void;
-        }
-        return this;
-      }),
-      close: vi.fn(function (this: any) {
-        this._closed = true;
-      }),
-    };
-
-    const dgramMock = await import('node:dgram');
-    vi.spyOn(dgramMock.default, 'createSocket').mockReturnValue(mockSocket as never);
-
-    const resolver = new DnsResolver({ timeout: 5000 });
-
-    const resolvePromise = resolver.resolve('example.com', 'A');
-
-    // Create a mock DNS response with matching query ID
-    await new Promise(resolve => setTimeout(resolve, 10));
-    if (messageHandler) {
-      // Create a buffer with query ID 0 at the start
-      const responseBuffer = Buffer.alloc(512);
-      responseBuffer.writeUInt16BE(0, 0); // Query ID
-      messageHandler(responseBuffer);
-    }
-
-    const result = await resolvePromise;
-    expect(result).toBeDefined();
-    expect(Array.isArray(result.records)).toBe(true);
-
-    await resolver.destroy();
-  });
-
-  it('should handle cleanup when socket.close throws', async () => {
-    let messageHandler: ((msg: Buffer) => void) | undefined;
-    let closeCalled = 0;
-
-    const mockSocket = {
-      send: vi.fn((buffer: Buffer, port: number, host: string, callback: (err?: Error) => void) => {
-        callback();
-      }),
-      on: vi.fn(function (this: any, event: string, handler: (...args: any[]) => void) {
-        this._handlers = this._handlers || {};
-        this._handlers[event] = handler;
-        if (event === 'message') {
-          messageHandler = handler as (msg: Buffer) => void;
-        }
-        return this;
-      }),
-      close: vi.fn(function (this: any) {
-        closeCalled++;
-        if (closeCalled > 1) {
-          throw new Error('Socket already closed');
-        }
-        this._closed = true;
-      }),
-    };
-
-    const dgramMock = await import('node:dgram');
-    vi.spyOn(dgramMock.default, 'createSocket').mockReturnValue(mockSocket as never);
-
-    const resolver = new DnsResolver({ timeout: 5000 });
-
-    const resolvePromise = resolver.resolve('example.com', 'A');
-
-    await new Promise(resolve => setTimeout(resolve, 10));
-    if (messageHandler) {
-      const responseBuffer = Buffer.alloc(512);
-      responseBuffer.writeUInt16BE(0, 0);
-      messageHandler(responseBuffer);
-      // Call cleanup again to test catch block
-      messageHandler(responseBuffer);
-    }
-
-    try {
-      await resolvePromise;
-    } catch {
-      // May fail
-    }
-
-    await resolver.destroy();
-  });
-
 });
 
 describe('Resolver _cacheResult method', () => {

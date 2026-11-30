@@ -7,8 +7,7 @@
  */
 
 import type { DnsPlugin } from '../../types.js';
-import type { DnsKernelContext } from '../../kernel.js';
-import { DnsKernel } from '../../kernel.js';
+import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
 
 /**
  * Log level.
@@ -164,7 +163,7 @@ export const loggerPlugin: DnsPlugin<LoggerPluginState & DnsKernelContext> = {
  * ```
  */
 export function log(
-  kernel: DnsKernel<LoggerPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   level: LogLevel,
   message: string,
   data?: Record<string, unknown>,
@@ -217,7 +216,7 @@ export function log(
  * const errors = getLogs(kernel, 'error');
  * ```
  */
-export function getLogs(kernel: DnsKernel<LoggerPluginState & DnsKernelContext>, level?: LogLevel): LogEntry[] {
+export function getLogs(kernel: PluginKernel, level?: LogLevel): LogEntry[] {
   const logs = kernel.getState('logs') as LogEntry[];
 
   if (!level) {
@@ -237,7 +236,7 @@ export function getLogs(kernel: DnsKernel<LoggerPluginState & DnsKernelContext>,
  * clearLogs(kernel);
  * ```
  */
-export function clearLogs(kernel: DnsKernel<LoggerPluginState & DnsKernelContext>): void {
+export function clearLogs(kernel: PluginKernel): void {
   kernel.setState('logs', []);
 }
 
@@ -252,7 +251,7 @@ export function clearLogs(kernel: DnsKernel<LoggerPluginState & DnsKernelContext
  * setMinLogLevel(kernel, 'warn');
  * ```
  */
-export function setMinLogLevel(kernel: DnsKernel<LoggerPluginState & DnsKernelContext>, level: LogLevel): void {
+export function setMinLogLevel(kernel: PluginKernel, level: LogLevel): void {
   kernel.setState('minLevel', level);
 }
 
@@ -270,7 +269,7 @@ export function setMinLogLevel(kernel: DnsKernel<LoggerPluginState & DnsKernelCo
  * ```
  */
 export function setLogFunction(
-  kernel: DnsKernel<LoggerPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   fn: (entry: LogEntry) => void,
 ): void {
   kernel.setState('logFn', fn);
@@ -288,7 +287,7 @@ export function setLogFunction(
  * stream.write({ level: 'info', message: 'Test' });
  * ```
  */
-export function createLogStream(kernel: DnsKernel<LoggerPluginState & DnsKernelContext>): {
+export function createLogStream(kernel: PluginKernel): {
   write: (entry: LogEntry) => void;
   end: () => void;
 } {
@@ -314,7 +313,7 @@ export function createLogStream(kernel: DnsKernel<LoggerPluginState & DnsKernelC
  * const json = exportLogsAsJson(kernel);
  * ```
  */
-export function exportLogsAsJson(kernel: DnsKernel<LoggerPluginState & DnsKernelContext>, level?: LogLevel): string {
+export function exportLogsAsJson(kernel: PluginKernel, level?: LogLevel): string {
   const logs = getLogs(kernel, level);
   return JSON.stringify(logs, null, 2);
 }
@@ -331,7 +330,7 @@ export function exportLogsAsJson(kernel: DnsKernel<LoggerPluginState & DnsKernel
  * console.log(stats); // { total: 100, debug: 20, info: 50, warn: 20, error: 10 }
  * ```
  */
-export function getLogStats(kernel: DnsKernel<LoggerPluginState & DnsKernelContext>): {
+export function getLogStats(kernel: PluginKernel): {
   total: number;
   debug: number;
   info: number;

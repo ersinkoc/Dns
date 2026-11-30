@@ -7,8 +7,7 @@
  */
 
 import type { DnsPlugin, DnssecOptions } from '../../types.js';
-import type { DnsKernelContext } from '../../kernel.js';
-import { DnsKernel } from '../../kernel.js';
+import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
 
 /**
  * DNSSEC validation result.
@@ -124,6 +123,11 @@ export const dnssecPlugin: DnsPlugin<DnssecPluginState & DnsKernelContext> = {
 /**
  * Validate DNSSEC for a domain.
  *
+ * Local signature (RRSIG/DNSKEY/DS) verification is not implemented yet, so
+ * this always reports `secure: false` (`reason: 'validation-not-implemented'`
+ * when enabled). Earlier versions returned `secure: true` without verifying
+ * anything.
+ *
  * @param kernel - DNS kernel
  * @param domain - Domain name
  * @returns Promise resolving to validation result
@@ -131,11 +135,11 @@ export const dnssecPlugin: DnsPlugin<DnssecPluginState & DnsKernelContext> = {
  * @example
  * ```typescript
  * const result = await validateDnssec(kernel, 'example.com');
- * console.log(result); // { secure: true, reason: 'validated' }
+ * console.log(result); // { secure: false, reason: 'validation-not-implemented' }
  * ```
  */
 export async function validateDnssec(
-  kernel: DnsKernel<DnssecPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   _domain: string,
 ): Promise<DnssecResult> {
   const enabled = kernel.getState('enabled') as boolean;
@@ -144,18 +148,13 @@ export async function validateDnssec(
     return { secure: false, reason: 'dnssec-disabled' };
   }
 
-  // Simplified DNSSEC validation
-  // In a real implementation, this would:
-  // 1. Query for DNSKEY records
-  // 2. Query for DS records
-  // 3. Build chain of trust
-  // 4. Verify signatures (RRSIG records)
-
-  // For now, return a placeholder result
+  // Local DNSSEC chain-of-trust validation (DNSKEY/DS/RRSIG verification) is
+  // not implemented. Never report an unverified domain as secure: callers use
+  // this result to make security decisions. To rely on an upstream validating
+  // resolver, enable `dnssec` on the resolver and check `dnssecValid` (AD flag).
   return {
-    secure: true,
-    reason: 'trust-anchor-verified',
-    keyTag: 20326,
+    secure: false,
+    reason: 'validation-not-implemented',
   };
 }
 
@@ -171,7 +170,7 @@ export async function validateDnssec(
  * ```
  */
 export function addTrustAnchor(
-  kernel: DnsKernel<DnssecPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   anchor: string,
 ): void {
   const trustAnchors = kernel.getState('trustAnchors') as string[];
@@ -191,7 +190,7 @@ export function addTrustAnchor(
  * ```
  */
 export function removeTrustAnchor(
-  kernel: DnsKernel<DnssecPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   anchor: string,
 ): boolean {
   const trustAnchors = kernel.getState('trustAnchors') as string[];
@@ -213,7 +212,7 @@ export function removeTrustAnchor(
  * ```
  */
 export function getTrustAnchors(
-  kernel: DnsKernel<DnssecPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
 ): string[] {
   const trustAnchors = kernel.getState('trustAnchors') as string[];
   return [...trustAnchors];
@@ -233,7 +232,7 @@ export function getTrustAnchors(
  * ```
  */
 export function isDnssecRequired(
-  kernel: DnsKernel<DnssecPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
 ): boolean {
   return kernel.getState('requireValid') as boolean;
 }
@@ -250,7 +249,7 @@ export function isDnssecRequired(
  * ```
  */
 export function setDnssecEnabled(
-  kernel: DnsKernel<DnssecPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   enabled: boolean,
 ): void {
   kernel.setState('enabled', enabled);

@@ -47,7 +47,7 @@ describe('resolverChainPlugin', () => {
 
   it('should throw on invalid server', () => {
     expect(() => {
-      const k = new DnsKernel({ servers: ['invalid:123'] });
+      const k = new DnsKernel({ servers: ['invalid server!'] });
       k.use(resolverChainPlugin);
     }).toThrow('Invalid DNS server');
   });
@@ -248,7 +248,7 @@ describe('addResolver', () => {
   });
 
   it('should throw on invalid server', () => {
-    expect(() => addResolver(kernel, 'invalid:123')).toThrow('Invalid DNS server');
+    expect(() => addResolver(kernel, 'invalid:99999')).toThrow('Invalid DNS server');
   });
 
   it('should add domain names as resolvers', () => {

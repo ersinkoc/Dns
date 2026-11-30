@@ -15,14 +15,237 @@ import type {
   CacheStats,
   ResolverStats,
   DnsQuery,
+  SrvRecord,
+  CacheOptions,
+  DnssecOptions,
 } from '../types.js';
+import { RECORD_TYPE_VALUES, DnsErrorCode } from '../types.js';
 import { DnsKernel } from '../kernel.js';
 import { DnsError } from '../errors.js';
-import { isValidDomain, normalizeDomain } from '../utils/domain.js';
+import { isValidQueryName, toQueryName } from '../utils/domain.js';
+import { expandIPv6, parseServerAddress, type ServerAddress } from '../utils/ip.js';
+import { encodeQuery, decodeResponse } from './wire.js';
+import { parseRecords, getMinTtl, sortSRVRecords } from './parser.js';
 import { recordParserPlugin } from '../plugins/core/record-parser.js';
 import { resolverChainPlugin, getNextResolver, markResolverFailed } from '../plugins/core/resolver-chain.js';
-import { queryBuilderPlugin, buildQueryWithKernel, removePendingQuery } from '../plugins/core/query-builder.js';
+import { queryBuilderPlugin } from '../plugins/core/query-builder.js';
+import { randomInt } from 'node:crypto';
 import dgram from 'node:dgram';
+import net from 'node:net';
+
+/** Default DoH endpoint used when `type: 'doh'` is set without `server`. */
+const DEFAULT_DOH_SERVER = 'https://1.1.1.1/dns-query';
+
+/** QR (response) flag. */
+const FLAG_QR = 0x8000;
+/** TC (truncated) flag. */
+const FLAG_TC = 0x0200;
+/** AD (authenticated data) flag. */
+const FLAG_AD = 0x0020;
+
+/** Names of non-zero RCODEs (RFC 1035 / RFC 6895). */
+const RCODE_NAMES: Record<number, string> = {
+  1: 'FORMERR',
+  4: 'NOTIMP',
+  5: 'REFUSED',
+};
+
+/** Error codes that are final and must not be retried on another server. */
+const NON_RETRYABLE = new Set<DnsErrorCode>([
+  DnsErrorCode.NXDOMAIN,
+  DnsErrorCode.INVALID_QUERY,
+  DnsErrorCode.DNSSEC_INVALID,
+]);
+
+/** Context used to build errors for a query. */
+interface QueryContext {
+  domain: string;
+  type: RecordType;
+  timeout: number;
+}
+
+/**
+ * Check that a message is the response to `query`: same ID, QR bit set and
+ * the same question (case-insensitive). Anything else is ignored, which
+ * prevents stray or spoofed datagrams from settling the query.
+ *
+ * @internal
+ */
+function isResponseTo(msg: Buffer, query: Buffer): boolean {
+  if (msg.length < 12 || msg.readUInt16BE(0) !== query.readUInt16BE(0)) return false;
+  const flags = msg.readUInt16BE(2);
+  if ((flags & FLAG_QR) === 0) return false;
+  // Some servers omit the question in error responses (e.g. FORMERR)
+  if (msg.readUInt16BE(4) === 0) return (flags & 0x0f) !== 0;
+  const question = query.subarray(12);
+  const echoed = msg.subarray(12, 12 + question.length);
+  return echoed.toString('latin1').toLowerCase() === question.toString('latin1').toLowerCase();
+}
+
+/** Compare two IP addresses of the same family. @internal */
+function sameAddress(a: string, b: string, family: 0 | 4 | 6): boolean {
+  if (family !== 6) return a === b;
+  const strip = (ip: string) => expandIPv6(ip.split('%')[0]!.toLowerCase());
+  return strip(a) === strip(b);
+}
+
+/** @internal */
+function toError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error));
+}
+
+/**
+ * Send a query over UDP and wait for the matching response.
+ *
+ * @internal
+ */
+function udpExchange(addr: ServerAddress, query: Buffer, ctx: QueryContext): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const socket = dgram.createSocket(addr.family === 6 ? 'udp6' : 'udp4');
+    let settled = false;
+
+    const finish = (error: Error | undefined, msg?: Buffer) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        socket.close();
+      } catch {
+        // Socket may already be closed
+      }
+      if (error) reject(error);
+      else resolve(msg!);
+    };
+
+    const timer = setTimeout(() => {
+      finish(DnsError.timeout(ctx.domain, ctx.type, ctx.timeout));
+    }, ctx.timeout);
+
+    socket.on('message', (msg: Buffer, rinfo: { address: string; port: number }) => {
+      if (!isResponseTo(msg, query)) return;
+      // Only accept answers from the server we asked (source address and port)
+      if (rinfo.port !== addr.port) return;
+      if (addr.family !== 0 && !sameAddress(rinfo.address, addr.host, addr.family)) return;
+      finish(undefined, msg);
+    });
+
+    socket.on('error', (err: Error) => {
+      finish(DnsError.networkError(ctx.domain, err));
+    });
+
+    try {
+      socket.send(query, addr.port, addr.host, (err?: Error | null) => {
+        if (err) finish(DnsError.networkError(ctx.domain, err));
+      });
+    } catch (err) {
+      finish(DnsError.networkError(ctx.domain, toError(err)));
+    }
+  });
+}
+
+/**
+ * Send a query over TCP (RFC 1035 section 4.2.2, RFC 7766) and wait for the
+ * matching response.
+ *
+ * @internal
+ */
+function tcpExchange(addr: ServerAddress, query: Buffer, ctx: QueryContext): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const socket = net.createConnection({ host: addr.host, port: addr.port });
+    let settled = false;
+    let pending = Buffer.alloc(0);
+
+    const finish = (error: Error | undefined, msg?: Buffer) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      socket.destroy();
+      if (error) reject(error);
+      else resolve(msg!);
+    };
+
+    const timer = setTimeout(() => {
+      finish(DnsError.timeout(ctx.domain, ctx.type, ctx.timeout));
+    }, ctx.timeout);
+
+    socket.on('connect', () => {
+      const length = Buffer.alloc(2);
+      length.writeUInt16BE(query.length, 0);
+      socket.write(Buffer.concat([length, query]));
+    });
+
+    socket.on('data', (chunk: Buffer) => {
+      pending = Buffer.concat([pending, chunk]);
+      while (pending.length >= 2) {
+        const length = pending.readUInt16BE(0);
+        if (pending.length < 2 + length) return;
+        const msg = Buffer.from(pending.subarray(2, 2 + length));
+        pending = pending.subarray(2 + length);
+        if (isResponseTo(msg, query)) {
+          finish(undefined, msg);
+          return;
+        }
+      }
+    });
+
+    socket.on('error', (err: Error) => {
+      finish(DnsError.networkError(ctx.domain, err));
+    });
+
+    socket.on('close', () => {
+      finish(DnsError.networkError(ctx.domain, new Error('Connection closed before a response was received')));
+    });
+  });
+}
+
+/**
+ * Send a query with DNS-over-HTTPS (RFC 8484, POST).
+ *
+ * @internal
+ */
+async function dohExchange(url: string, query: Buffer, ctx: QueryContext): Promise<Buffer> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ctx.timeout);
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/dns-message',
+        'Content-Type': 'application/dns-message',
+      },
+      body: query,
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      throw DnsError.networkError(
+        ctx.domain,
+        new Error(`DoH request failed: ${response.status} ${response.statusText}`),
+      );
+    }
+
+    const msg = Buffer.from(await response.arrayBuffer());
+    if (!isResponseTo(msg, query)) {
+      throw DnsError.networkError(ctx.domain, new Error('DoH response does not match the query'));
+    }
+    return msg;
+  } catch (error) {
+    if (error instanceof DnsError) throw error;
+    if (controller.signal.aborted) {
+      throw DnsError.timeout(ctx.domain, ctx.type, ctx.timeout);
+    }
+    throw DnsError.networkError(ctx.domain, toError(error));
+    /* v8 ignore next 3 */
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** @internal */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 /**
  * Cache entry.
@@ -198,11 +421,20 @@ export class DnsResolver {
     options?: QueryOptions,
   ): Promise<DnsResponse<RecordTypeMap[T]>> {
     const startTime = Date.now();
-    const normalizedDomain = normalizeDomain(domain);
+
+    if (typeof domain !== 'string') {
+      throw DnsError.invalidQuery(String(domain), 'Domain must be a string');
+    }
+    const normalizedDomain = toQueryName(domain);
 
     // Validate domain
-    if (!isValidDomain(normalizedDomain)) {
+    if (!isValidQueryName(normalizedDomain)) {
       throw DnsError.invalidQuery(domain, 'Invalid domain name');
+    }
+
+    // Validate record type
+    if (typeof type !== 'string' || !Object.prototype.hasOwnProperty.call(RECORD_TYPE_VALUES, type)) {
+      throw DnsError.invalidQuery(domain, `Unsupported record type: ${String(type)}`);
     }
 
     // Update stats
@@ -211,8 +443,8 @@ export class DnsResolver {
 
     // Check cache
     const cacheKey = `${normalizedDomain}:${type}`;
-    const cacheEntry = this._checkCache(cacheKey);
-    if (cacheEntry && !options?.noCache) {
+    const cacheEntry = this._isCacheEnabled() && !options?.noCache ? this._checkCache(cacheKey) : undefined;
+    if (cacheEntry) {
       (state.cacheStats.hits as number)++;
       return {
         records: cacheEntry.records as RecordTypeMap[T][],
@@ -225,115 +457,251 @@ export class DnsResolver {
 
     (state.cacheStats.misses as number)++;
 
-    // Build query
-    const [queryId, queryBuffer] = buildQueryWithKernel(this.kernel as any, normalizedDomain, type, options);
+    // Execute query, retrying on transient failures (timeouts, network
+    // errors, SERVFAIL/REFUSED, malformed responses) with backoff.
+    /* v8 ignore next */
+    const retries = Math.max(0, this._options.retries ?? 2);
+    const tried = new Set<string>();
+    let lastError: unknown;
 
-    // Execute query
-    try {
-      const result = await this._executeQuery(queryId, queryBuffer, options?.timeout);
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      if (attempt > 0) {
+        const delay = this._retryDelay(attempt - 1);
+        await this.kernel.emit('retry', { attempt, maxRetries: retries, delay, error: lastError });
+        await sleep(delay);
+      }
 
-      // Cache result
-      this._cacheResult(cacheKey, result.records, result.ttl);
+      try {
+        const result = await this._executeQuery(normalizedDomain, type, options, tried);
+        const duration = Date.now() - startTime;
 
-      // Update stats
-      (state.stats.successfulQueries as number)++;
-      (state.stats.totalDuration as number) += result.duration;
+        // Cache result
+        if (this._isCacheEnabled()) {
+          this._cacheResult(cacheKey, result.records, result.ttl, this._cacheLifetime(result.ttl));
+        }
 
-      return result as DnsResponse<RecordTypeMap[T]>;
-    } catch (error) {
-      (state.stats.failedQueries as number)++;
-      throw error;
-      /* v8 ignore next 2 */
-    } finally {
-      removePendingQuery(this.kernel as any, queryId);
+        // Update stats
+        (state.stats.successfulQueries as number)++;
+        (state.stats.totalDuration as number) += duration;
+
+        return { ...result, cached: false, duration } as DnsResponse<RecordTypeMap[T]>;
+      } catch (error) {
+        lastError = error;
+        if (error instanceof DnsError && NON_RETRYABLE.has(error.code)) {
+          break;
+        }
+      }
     }
+
+    (state.stats.failedQueries as number)++;
+    void this.kernel.emit('error', lastError);
+    throw lastError;
   }
 
   /**
-   * Execute a DNS query via UDP.
+   * Execute a single DNS query attempt over the configured transport.
    *
-   * @param queryId - Query ID
-   * @param queryBuffer - Query buffer
-   * @param timeout - Query timeout
-   * @returns Promise resolving to DNS response
+   * @param name - Normalized query name
+   * @param type - Record type
+   * @param options - Query options
+   * @param tried - Servers already tried for this resolution
+   * @returns Parsed response (without `cached`/`duration`)
    *
    * @internal
    */
   private async _executeQuery(
-    queryId: number,
-    queryBuffer: Buffer,
-    timeout?: number,
-  ): Promise<Omit<DnsResponse, 'resolver'>> {
-    const server = getNextResolver(this.kernel as any);
+    name: string,
+    type: RecordType,
+    options: QueryOptions | undefined,
+    tried: Set<string>,
+  ): Promise<Omit<DnsResponse, 'cached' | 'duration'>> {
     /* v8 ignore next */
-    const actualTimeout = timeout ?? this._options.timeout ?? 5000;
+    const timeout = options?.timeout ?? this._options.timeout ?? 5000;
+    const ctx: QueryContext = { domain: name, type, timeout };
+    const dnssec = this._dnssecSettings(options);
 
-    return new Promise((resolve, reject) => {
-      const socket = dgram.createSocket('udp4');
-      let resolved = false;
+    // Random 16-bit ID: predictable IDs make spoofed responses easier to forge
+    const id = randomInt(0, 0x10000);
+    const query = encodeQuery(id, name, type, true);
+    if (dnssec.enabled) {
+      // Ask the (validating) upstream resolver to report AD (RFC 6840 section 5.7)
+      query.writeUInt16BE(query.readUInt16BE(2) | FLAG_AD, 2);
+    }
 
-      const cleanup = () => {
-        if (!resolved) {
-          resolved = true;
-          /* v8 ignore start */
-          try {
-            socket.close();
-          } catch {
-            // Ignore socket close errors
-          }
-          /* v8 ignore stop */
+    // Plugin hooks (query-builder / record-parser bookkeeping)
+    const state = this.kernel.context.customState as ResolverState & { queries?: Map<number, DnsQuery> };
+    const dnsQuery: DnsQuery = { name, type, options };
+    state.pendingQueries.set(id, dnsQuery);
+    void this.kernel.emit('query', { queryId: id, query: dnsQuery, buffer: query });
+
+    try {
+      let server: string;
+      let response: Buffer;
+
+      if (this._options.type === 'doh') {
+        server = this._options.server ?? DEFAULT_DOH_SERVER;
+        response = await dohExchange(server, query, ctx);
+      } else {
+        server = this._pickServer(tried);
+        tried.add(server);
+        const addr = parseServerAddress(server);
+        if (!addr) {
+          throw DnsError.networkError(name, new Error(`Invalid DNS server: ${String(server)}`));
         }
-      };
 
-      const timer = setTimeout(() => {
-        cleanup();
-        markResolverFailed(this.kernel as any, server);
-        reject(DnsError.timeout('example.com', 'A', actualTimeout));
-      }, actualTimeout);
-
-      socket.on('message', (msg) => {
-        cleanup();
-        clearTimeout(timer);
-
-        // Parse response ID to match with query
-        const responseId = msg.readUInt16BE(0);
-
-        if (responseId === queryId) {
-          // Emit response event for parser plugin
-          this.kernel.emit('response', { queryId, buffer: msg } as never);
-
-          // Get parsed response from parser
-          // For now, return a mock response
-          resolve({
-            records: [],
-            ttl: 300,
-            cached: false,
-            duration: Date.now() - Date.now(),
-          });
-        }
-      });
-
-      socket.on('error', (err) => {
-        cleanup();
-        clearTimeout(timer);
-        markResolverFailed(this.kernel as any, server);
-        reject(DnsError.networkError('example.com', err));
-      });
-
-      try {
-        socket.send(queryBuffer, 53, server, (err) => {
-          if (err) {
-            cleanup();
-            clearTimeout(timer);
-            reject(DnsError.networkError('example.com', err));
+        try {
+          if (this._options.type === 'tcp') {
+            response = await tcpExchange(addr, query, ctx);
+          } else {
+            response = await udpExchange(addr, query, ctx);
+            // Truncated UDP answer: repeat the query over TCP (RFC 7766)
+            if ((response.readUInt16BE(2) & FLAG_TC) !== 0) {
+              response = await tcpExchange(addr, query, ctx);
+            }
           }
-        });
-      } catch (err) {
-        cleanup();
-        clearTimeout(timer);
-        reject(DnsError.networkError('example.com', err as Error));
+        } catch (error) {
+          markResolverFailed(this.kernel as never, server);
+          throw error;
+        }
       }
-    });
+
+      void this.kernel.emit('response', { queryId: id, buffer: response });
+      return this._parseResponse(response, ctx, server, options, dnssec);
+    } finally {
+      state.pendingQueries.delete(id);
+      state.queries?.delete(id);
+    }
+  }
+
+  /**
+   * Turn a raw DNS response into records, mapping RCODEs to errors.
+   *
+   * @internal
+   */
+  private _parseResponse(
+    buffer: Buffer,
+    ctx: QueryContext,
+    server: string,
+    options: QueryOptions | undefined,
+    dnssec: { enabled: boolean; requireValid: boolean },
+  ): Omit<DnsResponse, 'cached' | 'duration'> {
+    let decoded: ReturnType<typeof decodeResponse>;
+    let records: unknown[];
+    try {
+      decoded = decodeResponse(buffer);
+      const rcode = decoded.flags & 0x0f;
+      if (rcode === 3) throw DnsError.nxdomain(ctx.domain);
+      if (rcode === 2) throw DnsError.servfail(ctx.domain, server);
+      if (rcode !== 0) {
+        throw new DnsError(
+          DnsErrorCode.UNKNOWN,
+          `DNS server ${server} answered ${RCODE_NAMES[rcode] ?? `RCODE ${rcode}`} for ${ctx.domain}`,
+          { domain: ctx.domain, recordType: ctx.type },
+        );
+      }
+      records = parseRecords(buffer, decoded, ctx.type);
+    } catch (error) {
+      if (error instanceof DnsError) throw error;
+      throw new DnsError(
+        DnsErrorCode.UNKNOWN,
+        `Malformed DNS response from ${server} for ${ctx.domain}: ${toError(error).message}`,
+        { domain: ctx.domain, recordType: ctx.type, cause: toError(error) },
+      );
+    }
+
+    if (ctx.type === 'SRV' && options?.sortSrv) {
+      records = sortSRVRecords(records as SrvRecord[]);
+    }
+
+    const result: Omit<DnsResponse, 'cached' | 'duration'> = {
+      records,
+      ttl: getMinTtl(decoded),
+      resolver: server,
+    };
+
+    if (dnssec.enabled) {
+      result.dnssecValid = (decoded.flags & FLAG_AD) !== 0;
+      if (dnssec.requireValid && !result.dnssecValid) {
+        throw DnsError.dnssecInvalid(ctx.domain, 'response is not authenticated (AD flag not set)');
+      }
+    }
+
+    return result;
+  }
+
+  /**
+   * Choose the server for the next attempt, preferring servers that have not
+   * been tried yet for this resolution.
+   *
+   * @internal
+   */
+  private _pickServer(tried: Set<string>): string {
+    const state = this.kernel.context.customState;
+    let server = getNextResolver(this.kernel as never);
+    if (tried.has(server)) {
+      const alternative = state.servers.find((s) => !tried.has(s) && !state.failed.has(s));
+      if (alternative) server = alternative;
+    }
+    return server;
+  }
+
+  /**
+   * Delay before retry number `attempt` (0-based).
+   *
+   * @internal
+   */
+  private _retryDelay(attempt: number): number {
+    /* v8 ignore next */
+    const base = Math.max(0, this._options.retryDelay ?? 100);
+    switch (this._options.retryBackoff) {
+      case 'constant':
+        return base;
+      case 'linear':
+        return base * (attempt + 1);
+      default:
+        return base * 2 ** attempt;
+    }
+  }
+
+  /**
+   * Effective DNSSEC settings for a query.
+   *
+   * @internal
+   */
+  private _dnssecSettings(options?: QueryOptions): { enabled: boolean; requireValid: boolean } {
+    // `_normalizeOptions` turns `true`/`undefined` into an object; `false` stays false
+    const config: Partial<DnssecOptions> = typeof this._options.dnssec === 'object' ? this._options.dnssec : {};
+    return {
+      enabled: options?.dnssec ?? config.enabled === true,
+      requireValid: config.enabled === true && config.requireValid === true,
+    };
+  }
+
+  /**
+   * Whether response caching is enabled.
+   *
+   * @internal
+   */
+  private _isCacheEnabled(): boolean {
+    // `_normalizeOptions` turns `true`/`undefined` into an object; `false` stays false
+    const cache = this._options.cache;
+    return typeof cache === 'object' && cache.enabled === true;
+  }
+
+  /**
+   * Cache lifetime (seconds) for a response TTL, applying `respectTtl`,
+   * `minTtl` and `maxTtl`.
+   *
+   * @internal
+   */
+  private _cacheLifetime(ttl: number): number {
+    // Only called when the cache is enabled, i.e. `cache` is an object
+    const cache = this._options.cache as CacheOptions;
+    const maxTtl = cache.maxTtl ?? Number.POSITIVE_INFINITY;
+    if (cache.respectTtl === false) {
+      return Number.isFinite(maxTtl) ? maxTtl : ttl;
+    }
+    return Math.min(maxTtl, Math.max(cache.minTtl ?? 0, ttl));
   }
 
   /**
@@ -351,8 +719,8 @@ export class DnsResolver {
     const entry = cache.get(key);
     if (!entry) return undefined;
 
-    // Check if expired
-    if (Date.now() > entry.expiresAt) {
+    // Check if expired (an entry with TTL 0 is never served)
+    if (Date.now() >= entry.expiresAt) {
       cache.delete(key);
       return undefined;
     }
@@ -365,20 +733,26 @@ export class DnsResolver {
    *
    * @param key - Cache key
    * @param records - Records to cache
-   * @param ttl - Time to live in seconds
+   * @param ttl - Time to live in seconds (as reported by DNS)
+   * @param lifetime - How long to keep the entry, in seconds (defaults to `ttl`)
    *
    * @internal
    */
-  private _cacheResult(key: string, records: unknown[], ttl: number): void {
+  private _cacheResult(key: string, records: unknown[], ttl: number, lifetime: number = ttl): void {
     const state = this.kernel.context.customState;
     const cache = state.cache as Map<string, CacheEntry<unknown>>;
+
+    if (!(lifetime > 0)) {
+      cache.delete(key);
+      return;
+    }
 
     const now = Date.now();
     const entry: CacheEntry<unknown> = {
       records,
       ttl,
       createdAt: now,
-      expiresAt: now + ttl * 1000,
+      expiresAt: now + lifetime * 1000,
     };
 
     cache.set(key, entry);
@@ -424,7 +798,7 @@ export class DnsResolver {
     const cache = state.cache as Map<string, CacheEntry<unknown>>;
 
     if (domain && type) {
-      const key = `${normalizeDomain(domain)}:${type}`;
+      const key = `${toQueryName(domain)}:${type}`;
       cache.delete(key);
     } else {
       cache.clear();

@@ -18,6 +18,7 @@ export default defineConfig({
         'website/',
         'examples/',
         'dist/',
+        'scripts/',
         '.claude/',
         '*.config.*',
         'src/plugins/index.ts',

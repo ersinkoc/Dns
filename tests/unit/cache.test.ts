@@ -181,8 +181,8 @@ describe('Cache Clear Operations', () => {
 
     cacheClear(kernel);
 
-    const cache = kernel.getState('cache');
-    expect(cache!.size).toBe(0);
+    const cache = kernel.getState('cache') as Map<string, unknown>;
+    expect(cache.size).toBe(0);
     expect(cacheGet(kernel, 'example.com:A')).toBeUndefined();
   });
 
@@ -388,8 +388,8 @@ describe('Cache Event Handlers', () => {
     // Wait for async handlers
     await new Promise((resolve) => setTimeout(resolve, 10));
 
-    const cache = kernel.getState('cache');
-    const entry = cache!.get('example.com:A');
+    const cache = kernel.getState('cache') as Map<string, { expiresAt: number }>;
+    const entry = cache.get('example.com:A');
 
     // TTL should be clamped to minTtl
     const expectedExpiresAt = Date.now() + 60 * 1000;

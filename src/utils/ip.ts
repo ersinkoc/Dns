@@ -19,7 +19,7 @@ const IPV4_PATTERN = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
  *
  * @internal
  */
-const IPV6_PATTERN = /^([0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}$/;
+const IPV6_GROUP = /^[0-9a-fA-F]{1,4}$/;
 
 /**
  * Check if a string is a valid IPv4 address.
@@ -59,14 +59,30 @@ export function isValidIPv4(ip: string): boolean {
  * ```
  */
 export function isValidIPv6(ip: string): boolean {
-  // Basic validation - full IPv6 validation is more complex
-  if (ip.includes('.')) {
-    // IPv4-mapped IPv6
-    const parts = ip.split(':');
-    const lastPart = parts.at(-1);
-    return lastPart !== undefined && isValidIPv4(lastPart);
+  let address = ip;
+
+  // IPv4-embedded form (e.g. ::ffff:192.0.2.1): the dotted quad counts as two groups
+  if (address.includes('.')) {
+    const lastColon = address.lastIndexOf(':');
+    if (lastColon === -1 || !isValidIPv4(address.slice(lastColon + 1))) {
+      return false;
+    }
+    address = `${address.slice(0, lastColon + 1)}0:0`;
   }
-  return IPV6_PATTERN.test(ip) || ip === '::';
+
+  const halves = address.split('::');
+  if (halves.length > 2) {
+    return false; // '::' may appear at most once
+  }
+
+  if (halves.length === 2) {
+    const left = halves[0] ? halves[0].split(':') : [];
+    const right = halves[1] ? halves[1].split(':') : [];
+    return left.length + right.length <= 7 && [...left, ...right].every((g) => IPV6_GROUP.test(g));
+  }
+
+  const groups = address.split(':');
+  return groups.length === 8 && groups.every((g) => IPV6_GROUP.test(g));
 }
 
 /**
@@ -162,6 +178,15 @@ export function ipv6ToReverse(ip: string): string {
  * ```
  */
 export function expandIPv6(ip: string): string {
+  // Convert an embedded IPv4 tail (::ffff:192.0.2.1) into two hex groups
+  if (ip.includes('.')) {
+    const lastColon = ip.lastIndexOf(':');
+    const octets = ip.slice(lastColon + 1).split('.').map((o) => Number.parseInt(o, 10));
+    const high = ((octets[0]! << 8) | octets[1]!).toString(16);
+    const low = ((octets[2]! << 8) | octets[3]!).toString(16);
+    ip = `${ip.slice(0, lastColon + 1)}${high}:${low}`;
+  }
+
   if (ip.includes('::')) {
     const parts = ip.split('::');
     const left = parts[0]!.split(':').filter(Boolean);
@@ -309,14 +334,11 @@ export function compressIPv6(ip: string): string {
     maxZeroLength = currentZeroLength;
   }
 
-  // Compress if we found a sequence
+  // Compress if we found a sequence (RFC 5952: only runs of two or more groups)
   if (maxZeroLength >= 2) {
-    const compressed = [
-      ...groups.slice(0, maxZeroStart),
-      '',
-      ...groups.slice(maxZeroStart + maxZeroLength),
-    ];
-    return compressed.join(':').replace(/^:|:$/g, '');
+    const head = groups.slice(0, maxZeroStart).join(':');
+    const tail = groups.slice(maxZeroStart + maxZeroLength).join(':');
+    return `${head}::${tail}`;
   }
 
   return ip;
@@ -370,4 +392,59 @@ export function ipv6ToBuffer(ip: string): Buffer {
   }
 
   return buffer;
+}
+
+/**
+ * Parsed DNS server address.
+ *
+ * @internal
+ */
+export interface ServerAddress {
+  /** Host (IP address or hostname) */
+  host: string;
+  /** UDP/TCP port */
+  port: number;
+  /** Address family: 4, 6, or 0 for a hostname */
+  family: 0 | 4 | 6;
+}
+
+/**
+ * Parse a DNS server specification.
+ *
+ * Accepts an IPv4 address, IPv6 address or hostname, optionally followed by a
+ * port (`1.1.1.1:53`, `[2606:4700:4700::1111]:53`, `dns.google:53`).
+ * IPv6 addresses with a port must use brackets.
+ *
+ * @param server - Server specification
+ * @returns Parsed address, or `undefined` if invalid
+ *
+ * @example
+ * ```typescript
+ * parseServerAddress('127.0.0.1:5353'); // { host: '127.0.0.1', port: 5353, family: 4 }
+ * ```
+ */
+export function parseServerAddress(server: string): ServerAddress | undefined {
+  if (typeof server !== 'string') return undefined;
+
+  let host = server.trim();
+  let port = 53;
+
+  const bracketed = /^\[([^\]]+)\](?::(\d{1,5}))?$/.exec(host);
+  if (bracketed) {
+    host = bracketed[1]!;
+    if (bracketed[2]) port = Number(bracketed[2]);
+    if (!isValidIPv6(host)) return undefined;
+  } else if (!isValidIPv6(host)) {
+    const withPort = /^([^:]+):(\d{1,5})$/.exec(host);
+    if (withPort) {
+      host = withPort[1]!;
+      port = Number(withPort[2]);
+    }
+  }
+
+  if (port < 1 || port > 65535) return undefined;
+  if (isValidIPv4(host)) return { host, port, family: 4 };
+  if (isValidIPv6(host)) return { host, port, family: 6 };
+  if (isValidDomain(host)) return { host, port, family: 0 };
+  return undefined;
 }

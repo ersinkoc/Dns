@@ -4,6 +4,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { DnsKernel } from '../../src/kernel.js';
+import type { KernelEvent } from '../../src/types.js';
 import { dnssecPlugin, addTrustAnchor, removeTrustAnchor, getTrustAnchors, isDnssecRequired, setDnssecEnabled, validateDnssec } from '../../src/plugins/optional/dnssec.js';
 
 describe('DNSSEC Plugin', () => {
@@ -304,7 +305,7 @@ describe('DNSSEC Validation Events', () => {
     kernel.use(dnssecPlugin);
 
     // Track dnssec-validated events
-    kernel.on('dnssec-validated', (data: unknown) => {
+    kernel.on('dnssec-validated' as KernelEvent, (data: unknown) => {
       validatedData = data;
     });
   });
@@ -371,14 +372,16 @@ describe('DNSSEC Validation Events', () => {
 });
 
 describe('validateDnssec function', () => {
-  it('should return secure result when enabled', async () => {
+  it('should never claim a domain is secure without verifying it', async () => {
     const kernel = new DnsKernel({ dnssec: true });
     kernel.use(dnssecPlugin);
 
+    // Regression: used to return { secure: true, reason: 'trust-anchor-verified' }
+    // for any name without performing any verification.
     const result = await validateDnssec(kernel, 'example.com');
-    expect(result.secure).toBe(true);
-    expect(result.reason).toBe('trust-anchor-verified');
-    expect(result.keyTag).toBe(20326);
+    expect(result.secure).toBe(false);
+    expect(result.reason).toBe('validation-not-implemented');
+    expect(result.keyTag).toBeUndefined();
   });
 
   it('should return insecure result when disabled', async () => {
@@ -409,9 +412,9 @@ describe('validateDnssec function', () => {
     const result1 = await validateDnssec(kernel, 'example.com');
     const result2 = await validateDnssec(kernel, 'test.org');
 
-    expect(result1.secure).toBe(true);
-    expect(result2.secure).toBe(true);
-    expect(result1.keyTag).toBe(result2.keyTag);
+    expect(result1.secure).toBe(false);
+    expect(result2.secure).toBe(false);
+    expect(result1).toEqual(result2);
   });
 });
 

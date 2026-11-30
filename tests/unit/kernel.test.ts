@@ -2,9 +2,9 @@
  * DNS Kernel tests
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { DnsKernel, createKernel } from '../../src/kernel.js';
-import type { ResolverOptions } from '../../src/types.js';
+import type { KernelEvent } from '../../src/types.js';
 import { PluginError } from '../../src/errors.js';
 
 describe('DnsKernel', () => {
@@ -152,7 +152,7 @@ describe('DnsKernel', () => {
       consoleErrorSpy.mockRestore();
     });
 
-    it('should remove event listeners registered by the plugin', () => {
+    it('should remove event listeners registered by the plugin', async () => {
       let listenerCalled = false;
 
       const plugin = {
@@ -162,9 +162,8 @@ describe('DnsKernel', () => {
           const listener = () => {
             listenerCalled = true;
           };
-          // @ts-expect-error - Adding plugin property to listener
-          listener.plugin = 'test-plugin';
-          k.on('test-event', listener);
+          Object.assign(listener, { plugin: 'test-plugin' });
+          k.on('test-event' as KernelEvent, listener);
         },
       };
 
@@ -172,9 +171,8 @@ describe('DnsKernel', () => {
       kernel.unregister('test-plugin');
 
       // Emit event after unregister - listener should not be called
-      kernel.emit('test-event');
-      // The listener should still be called since we don't have proper cleanup
-      // This test verifies the cleanup path is executed
+      await kernel.emit('test-event' as KernelEvent);
+      expect(listenerCalled).toBe(false);
     });
 
     it('should clean up listeners with plugin property', () => {
@@ -183,8 +181,7 @@ describe('DnsKernel', () => {
         version: '1.0.0',
         install: (k: DnsKernel) => {
           const listener = async () => {};
-          // @ts-expect-error - Adding plugin property
-          listener.plugin = 'listener-plugin';
+          Object.assign(listener, { plugin: 'listener-plugin' });
           k.on('query', listener);
           k.on('response', listener);
         },
@@ -273,8 +270,12 @@ describe('DnsKernel', () => {
 
     it('should support multiple listeners', () => {
       let count = 0;
-      kernel.on('query', () => count++);
-      kernel.on('query', () => count++);
+      kernel.on('query', () => {
+        count++;
+      });
+      kernel.on('query', () => {
+        count++;
+      });
 
       kernel.emit('query');
       expect(count).toBe(2);
@@ -496,7 +497,7 @@ describe('DnsKernel', () => {
 
   describe('edge cases', () => {
     it('should handle emit with no listeners', async () => {
-      await expect(kernel.emit('nonexistent')).resolves.toBeUndefined();
+      await expect(kernel.emit('nonexistent' as KernelEvent)).resolves.toBeUndefined();
     });
 
     it('should handle getting all state keys', () => {
@@ -563,36 +564,38 @@ describe('DnsKernel', () => {
 
     it('should handle multiple emits in sequence', async () => {
       let count = 0;
-      kernel.on('test', () => count++);
+      kernel.on('test' as KernelEvent, () => {
+        count++;
+      });
 
-      await kernel.emit('test');
-      await kernel.emit('test');
-      await kernel.emit('test');
+      await kernel.emit('test' as KernelEvent);
+      await kernel.emit('test' as KernelEvent);
+      await kernel.emit('test' as KernelEvent);
 
       expect(count).toBe(3);
     });
 
     it('should handle synchronous error from event listener', async () => {
-      kernel.on('test', () => {
+      kernel.on('test' as KernelEvent, () => {
         throw new Error('Sync error in listener');
       });
 
       // emit should not throw, but should settle the rejected promise
-      await expect(kernel.emit('test')).resolves.toBeUndefined();
+      await expect(kernel.emit('test' as KernelEvent)).resolves.toBeUndefined();
     });
 
     it('should continue processing other listeners when one throws sync error', async () => {
       let secondListenerCalled = false;
 
-      kernel.on('test', () => {
+      kernel.on('test' as KernelEvent, () => {
         throw new Error('First listener error');
       });
 
-      kernel.on('test', () => {
+      kernel.on('test' as KernelEvent, () => {
         secondListenerCalled = true;
       });
 
-      await kernel.emit('test');
+      await kernel.emit('test' as KernelEvent);
       expect(secondListenerCalled).toBe(true);
     });
   });

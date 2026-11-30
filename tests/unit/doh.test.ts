@@ -259,7 +259,7 @@ describe('dohQueryGet function', () => {
     const queryBuffer = Buffer.from([0xfb, 0xef, 0xbe, 0xff, 0xff]);
     await dohQueryGet(kernel, queryBuffer);
 
-    const callArg = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls[0][0] as string;
+    const callArg = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls[0]![0] as string;
     // Extract just the encoded part after ?dns=
     const dnsParam = callArg.split('?dns=')[1];
     // Check that base64url encoding was applied (no +, /, = in the encoded data)

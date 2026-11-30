@@ -7,8 +7,7 @@
  */
 
 import type { DnsPlugin } from '../../types.js';
-import type { DnsKernelContext } from '../../kernel.js';
-import { DnsKernel } from '../../kernel.js';
+import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
 
 /**
  * Metric data point.
@@ -132,7 +131,7 @@ export const metricsPlugin: DnsPlugin<MetricsPluginState & DnsKernelContext> = {
  * });
  * ```
  */
-export function recordMetric(kernel: DnsKernel<MetricsPluginState & DnsKernelContext>, metric: Metric): void {
+export function recordMetric(kernel: PluginKernel, metric: Metric): void {
   const metrics = kernel.getState('metrics') as Map<string, Metric[]>;
   const maxMetrics = kernel.getState('maxMetrics') as number;
 
@@ -161,7 +160,7 @@ export function recordMetric(kernel: DnsKernel<MetricsPluginState & DnsKernelCon
  * const metrics = getMetrics(kernel, 'query-duration');
  * ```
  */
-export function getMetrics(kernel: DnsKernel<MetricsPluginState & DnsKernelContext>, name: string): Metric[] {
+export function getMetrics(kernel: PluginKernel, name: string): Metric[] {
   const metrics = kernel.getState('metrics') as Map<string, Metric[]>;
   return metrics.get(name) ?? [];
 }
@@ -178,7 +177,7 @@ export function getMetrics(kernel: DnsKernel<MetricsPluginState & DnsKernelConte
  * // ['queries-total', 'answers-total', 'errors-total']
  * ```
  */
-export function getMetricNames(kernel: DnsKernel<MetricsPluginState & DnsKernelContext>): string[] {
+export function getMetricNames(kernel: PluginKernel): string[] {
   const metrics = kernel.getState('metrics') as Map<string, Metric[]>;
   return Array.from(metrics.keys());
 }
@@ -197,7 +196,7 @@ export function getMetricNames(kernel: DnsKernel<MetricsPluginState & DnsKernelC
  * ```
  */
 export function getMetricStats(
-  kernel: DnsKernel<MetricsPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   name: string,
 ): { count: number; min: number; max: number; avg: number; sum: number } | undefined {
   const metrics = getMetrics(kernel, name);
@@ -227,7 +226,7 @@ export function getMetricStats(
  * clearMetrics(kernel, 'query-duration');
  * ```
  */
-export function clearMetrics(kernel: DnsKernel<MetricsPluginState & DnsKernelContext>, name?: string): void {
+export function clearMetrics(kernel: PluginKernel, name?: string): void {
   const metrics = kernel.getState('metrics') as Map<string, Metric[]>;
 
   if (name) {
@@ -249,7 +248,7 @@ export function clearMetrics(kernel: DnsKernel<MetricsPluginState & DnsKernelCon
  * console.log(all); // { 'queries-total': [...], 'answers-total': [...] }
  * ```
  */
-export function getAllMetrics(kernel: DnsKernel<MetricsPluginState & DnsKernelContext>): Record<string, Metric[]> {
+export function getAllMetrics(kernel: PluginKernel): Record<string, Metric[]> {
   const metrics = kernel.getState('metrics') as Map<string, Metric[]>;
   const result: Record<string, Metric[]> = {};
 
@@ -273,7 +272,7 @@ export function getAllMetrics(kernel: DnsKernel<MetricsPluginState & DnsKernelCo
  * ```
  */
 export function startTimer(
-  kernel: DnsKernel<MetricsPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   queryId: string,
   query: { name: string; type: string },
 ): void {
@@ -293,7 +292,7 @@ export function startTimer(
  * const duration = stopTimer(kernel, '1234');
  * ```
  */
-export function stopTimer(kernel: DnsKernel<MetricsPluginState & DnsKernelContext>, queryId: string): number | undefined {
+export function stopTimer(kernel: PluginKernel, queryId: string): number | undefined {
   const timers = kernel.getState('timers') as Map<string, { start: number; query: { name: string; type: string } }>;
   const timer = timers.get(queryId);
 
@@ -329,7 +328,7 @@ export function stopTimer(kernel: DnsKernel<MetricsPluginState & DnsKernelContex
  * ```
  */
 export function getMetricsSummary(
-  kernel: DnsKernel<MetricsPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
 ): Record<string, { count: number; min?: number; max?: number; avg?: number; sum?: number }> {
   const names = getMetricNames(kernel);
   const summary: Record<string, { count: number; min?: number; max?: number; avg?: number; sum?: number }> = {};

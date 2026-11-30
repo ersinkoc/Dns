@@ -4,6 +4,7 @@
  * @module
  */
 
+import { domainToASCII } from 'node:url';
 import { ValidationError } from '../errors.js';
 
 /**
@@ -192,8 +193,8 @@ export function sameRootDomain(domain1: string, domain2: string): boolean {
 /**
  * Convert a domain to punycode (IDN).
  *
- * Note: This is a simplified implementation.
- * For production use, consider using the punycode library.
+ * Uses the IDNA (UTS #46) conversion built into Node.js. ASCII-only input is
+ * returned unchanged; input that cannot be converted is returned as-is.
  *
  * @param domain - Domain name (may contain Unicode)
  * @returns ASCII-compatible domain name
@@ -211,17 +212,7 @@ export function toPunycode(domain: string): string {
     return domain;
   }
 
-  const labels = domain.split('.');
-
-  return labels
-    .map((label) => {
-      if (/[^\x00-\x7F]/.test(label)) {
-        // Convert to punycode (simplified)
-        return `xn--${Buffer.from(label).toString('base64').replace(/=/g, '').toLowerCase()}`;
-      }
-      return label;
-    })
-    .join('.');
+  return domainToASCII(domain) || domain;
 }
 
 /**
@@ -326,4 +317,49 @@ export function reverseToIP(domain: string): string {
   }
 
   throw new ValidationError(`Not a valid reverse DNS zone`, domain);
+}
+
+/**
+ * Label pattern for names sent in DNS queries. Unlike host names, DNS owner
+ * names may contain underscores (`_sip._tcp.example.com`, `_dmarc.example.com`,
+ * `selector._domainkey.example.com`).
+ *
+ * @internal
+ */
+const DNS_LABEL_PATTERN = /^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?$/i;
+
+/**
+ * Check whether a name can be sent in a DNS query.
+ *
+ * Accepts letters, digits, hyphens and underscores, labels of 1-63
+ * characters and names up to 253 characters (without a trailing dot).
+ *
+ * @param name - Normalized name (no trailing dot)
+ * @returns True if the name is a valid query name
+ *
+ * @internal
+ */
+export function isValidQueryName(name: string): boolean {
+  if (name.length === 0 || name.length > MAX_DOMAIN_LENGTH) {
+    return false;
+  }
+  return name.split('.').every((label) => DNS_LABEL_PATTERN.test(label));
+}
+
+/**
+ * Prepare a user-supplied domain for querying: trims, lower-cases, converts
+ * internationalized names to punycode and removes a single trailing dot
+ * (fully-qualified form).
+ *
+ * @param domain - Domain as given by the caller
+ * @returns Query name
+ *
+ * @internal
+ */
+export function toQueryName(domain: string): string {
+  let name = toPunycode(normalizeDomain(domain));
+  if (name.length > 1 && name.endsWith('.')) {
+    name = name.slice(0, -1);
+  }
+  return name.toLowerCase();
 }

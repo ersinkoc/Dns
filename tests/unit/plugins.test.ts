@@ -68,6 +68,7 @@ describe('plugins', () => {
         noCache: true,
         dnssec: false,
       });
+      expect(buffer.readUInt16BE(0)).toBe(queryId);
       const query = getPendingQuery(kernel, queryId);
       expect(query?.options).toEqual({
         timeout: 5000,
@@ -275,7 +276,7 @@ describe('plugins', () => {
       const kernel = new DnsKernel({ timeout: 5000 });
       kernel.use(queryBuilderPlugin);
 
-      const [id, buffer] = buildQueryWithKernel(kernel, 'example.com', 'AAAA');
+      const [, buffer] = buildQueryWithKernel(kernel, 'example.com', 'AAAA');
       expect(buffer).toBeInstanceOf(Buffer);
       expect(buffer.length).toBeGreaterThan(0);
     });
@@ -284,7 +285,7 @@ describe('plugins', () => {
       const kernel = new DnsKernel({ timeout: 5000 });
       kernel.use(queryBuilderPlugin);
 
-      const [id, buffer] = buildQueryWithKernel(kernel, 'example.com', 'MX');
+      const [, buffer] = buildQueryWithKernel(kernel, 'example.com', 'MX');
       expect(buffer).toBeInstanceOf(Buffer);
     });
 
@@ -296,7 +297,7 @@ describe('plugins', () => {
       clearPendingQueries(kernel);
 
       // After clearing, pending queries should be empty
-      expect(kernel.getState('pendingQueries')?.size).toBe(0);
+      expect((kernel.getState('pendingQueries') as Map<number, unknown>).size).toBe(0);
     });
 
     it('should reset query counter', () => {
@@ -321,27 +322,18 @@ describe('plugins', () => {
       const kernel = new DnsKernel({});
       kernel.use(recordParserPlugin);
 
-      const response = {
-        id: 1,
-        flags: 0x8180,
-        questions: [],
-        answers: [
-          { type: 'A', class: 1, ttl: 300, data: Buffer.from([0x7f, 0x00, 0x00, 0x01]) },
-        ] as any,
-        authorities: [],
-        additionals: [],
-      };
+      const response = { records: ['127.0.0.1'], ttl: 300, answers: 1 };
 
-      setParsedResponse(kernel, 1, response);
-      const parsed = getParsedResponse(kernel, 1);
-      expect(parsed).toBeDefined();
+      setParsedResponse(kernel, '1', response);
+      const parsed = getParsedResponse(kernel, '1');
+      expect(parsed).toEqual(response);
     });
 
     it('should return undefined for non-existent parsed response', () => {
       const kernel = new DnsKernel({});
       kernel.use(recordParserPlugin);
 
-      const parsed = getParsedResponse(kernel, 9999);
+      const parsed = getParsedResponse(kernel, '9999');
       expect(parsed).toBeUndefined();
     });
 
@@ -349,12 +341,12 @@ describe('plugins', () => {
       const kernel = new DnsKernel({});
       kernel.use(recordParserPlugin);
 
-      const response = { id: 1, flags: 0x8180, questions: [], answers: [], authorities: [], additionals: [] } as any;
-      setParsedResponse(kernel, 1, response);
+      const response = { records: [], ttl: 0, answers: 0 };
+      setParsedResponse(kernel, '1', response);
 
       clearParsedResponses(kernel);
 
-      const parsed = getParsedResponse(kernel, 1);
+      const parsed = getParsedResponse(kernel, '1');
       expect(parsed).toBeUndefined();
     });
   });

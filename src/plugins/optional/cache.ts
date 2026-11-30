@@ -7,8 +7,7 @@
  */
 
 import type { DnsPlugin, CacheOptions, QueryOptions } from '../../types.js';
-import type { DnsKernelContext } from '../../kernel.js';
-import { DnsKernel } from '../../kernel.js';
+import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
 
 /**
  * Cache entry.
@@ -218,7 +217,7 @@ export const cachePlugin: DnsPlugin<CachePluginState & DnsKernelContext> = {
  * ```
  */
 export function cacheGet<T = unknown>(
-  kernel: DnsKernel<CachePluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   key: string,
 ): T | undefined {
   const cache = kernel.getState('cache');
@@ -251,7 +250,7 @@ export function cacheGet<T = unknown>(
  * ```
  */
 export function cacheSet(
-  kernel: DnsKernel<CachePluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   key: string,
   value: unknown,
   ttl: number,
@@ -291,7 +290,7 @@ export function cacheSet(
  * ```
  */
 export function cacheDelete(
-  kernel: DnsKernel<CachePluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   key: string,
 ): boolean {
   const cache = kernel.getState('cache');
@@ -320,7 +319,7 @@ export function cacheDelete(
  * cacheClear(kernel);
  * ```
  */
-export function cacheClear(kernel: DnsKernel<CachePluginState & DnsKernelContext>): void {
+export function cacheClear(kernel: PluginKernel): void {
   const cache = kernel.getState('cache');
   /* v8 ignore next */
   if (!cache) return;
@@ -341,7 +340,7 @@ export function cacheClear(kernel: DnsKernel<CachePluginState & DnsKernelContext
  * console.log(stats); // { hits: 100, misses: 20, evictions: 5, size: 75 }
  * ```
  */
-export function cacheGetStats(kernel: DnsKernel<CachePluginState & DnsKernelContext>): {
+export function cacheGetStats(kernel: PluginKernel): {
   hits: number;
   misses: number;
   evictions: number;
@@ -370,7 +369,7 @@ export function cacheGetStats(kernel: DnsKernel<CachePluginState & DnsKernelCont
  * console.log(`Cleaned ${cleaned} expired entries`);
  * ```
  */
-export function cacheClean(kernel: DnsKernel<CachePluginState & DnsKernelContext>): number {
+export function cacheClean(kernel: PluginKernel): number {
   const cache = kernel.getState('cache');
   if (!cache) return 0;
 

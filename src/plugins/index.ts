@@ -96,5 +96,5 @@ export {
 } from './optional/logger.js';
 
 // Re-export kernel types
-export type { DnsKernel } from '../kernel.js';
+export type { DnsKernel, PluginKernel } from '../kernel.js';
 export type { PluginContext, KernelEvent } from '../types.js';

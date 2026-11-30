@@ -12,7 +12,6 @@ import {
   getRecordTypeValue,
 } from '../../src/core/wire.js';
 import { ValidationError } from '../../src/errors.js';
-import type { RecordType } from '../../src/types.js';
 
 describe('DNS wire format', () => {
   describe('encodeName', () => {
@@ -22,7 +21,8 @@ describe('DNS wire format', () => {
       expect(encoded.toString('utf8', 1, 8)).toBe('example');
       expect(encoded[8]).toBe(3); // length of 'com'
       expect(encoded.toString('utf8', 9, 12)).toBe('com');
-      expect(encoded[12] ?? 0).toBe(0); // root label (handle buffer bounds)
+      expect(encoded.length).toBe(13);
+      expect(encoded[12]).toBe(0); // root label
     });
 
     it('should handle empty domain', () => {
@@ -164,7 +164,8 @@ describe('DNS wire format', () => {
       const encoded = encodeName('localhost');
       expect(encoded[0]).toBe(9); // length of 'localhost'
       expect(encoded.toString('utf8', 1, 10)).toBe('localhost');
-      expect(encoded[10] ?? 0).toBe(0); // root label
+      expect(encoded.length).toBe(11);
+      expect(encoded[10]).toBe(0); // root label
     });
 
     it('should handle domain with trailing dot', () => {
@@ -198,15 +199,14 @@ describe('DNS wire format', () => {
       expect(encoded[8]).toBe(1); // 'e'
     });
 
-    it('should handle empty label in middle of domain', () => {
-      // Test the null coalescing case for label
-      const encoded = encodeName('a..b');
-      expect(encoded.length).toBeGreaterThan(0);
+    it('should reject an empty label in the middle of a domain', () => {
+      // Regression: a zero-length label is the root terminator on the wire, so
+      // 'a..b' used to be silently encoded as 'a'.
+      expect(() => encodeName('a..b')).toThrow(ValidationError);
     });
 
-    it('should handle domain with only dots', () => {
-      const encoded = encodeName('...');
-      expect(encoded.length).toBeGreaterThan(0);
+    it('should reject a domain with only dots', () => {
+      expect(() => encodeName('...')).toThrow(ValidationError);
     });
 
     it('should use compression pointer for repeated suffix', () => {

@@ -7,9 +7,9 @@
  */
 
 import type { DnsPlugin } from '../../types.js';
-import type { DnsKernelContext } from '../../kernel.js';
+import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
 import { DnsKernel } from '../../kernel.js';
-import { isValidHost } from '../../utils/ip.js';
+import { parseServerAddress } from '../../utils/ip.js';
 
 /**
  * Resolver state.
@@ -58,7 +58,7 @@ export const resolverChainPlugin: DnsPlugin<ResolverState & DnsKernelContext> = 
 
     // Validate servers
     for (const server of servers) {
-      if (!isValidHost(server)) {
+      if (!parseServerAddress(server)) {
         throw new Error(`Invalid DNS server: ${server}`);
       }
     }
@@ -98,7 +98,7 @@ export const resolverChainPlugin: DnsPlugin<ResolverState & DnsKernelContext> = 
  * ```
  */
 export function getNextResolver(
-  kernel: DnsKernel<ResolverState & DnsKernelContext>,
+  kernel: PluginKernel,
 ): string {
   const state = kernel.context.customState;
   const servers = state.servers as string[];
@@ -112,8 +112,12 @@ export function getNextResolver(
   );
 
   if (availableServers.length === 0) {
-    // Reset failed and try again
+    // Every server is marked failed/unhealthy: reset and start over, otherwise
+    // the health map stays false forever and rotation is pinned to servers[0].
     failed.clear();
+    for (const s of servers) {
+      health.set(s, true);
+    }
     return servers[0]!;
   }
 
@@ -149,7 +153,7 @@ export function getNextResolver(
  * ```
  */
 export function markResolverFailed(
-  kernel: DnsKernel<ResolverState & DnsKernelContext>,
+  kernel: PluginKernel,
   server: string,
 ): void {
   const state = kernel.context.customState;
@@ -170,7 +174,7 @@ export function markResolverFailed(
  * resetFailedResolvers(kernel);
  * ```
  */
-export function resetFailedResolvers(kernel: DnsKernel<ResolverState & DnsKernelContext>): void {
+export function resetFailedResolvers(kernel: PluginKernel): void {
   const state = kernel.context.customState;
   const failed = state.failed as Set<string>;
   const health = state.health as Map<string, boolean>;
@@ -195,7 +199,7 @@ export function resetFailedResolvers(kernel: DnsKernel<ResolverState & DnsKernel
  * // ['8.8.8.8', '1.1.1.1']
  * ```
  */
-export function getResolvers(kernel: DnsKernel<ResolverState & DnsKernelContext>): string[] {
+export function getResolvers(kernel: PluginKernel): string[] {
   const state = kernel.context.customState;
   return Array.from(state.servers as string[]);
 }
@@ -211,8 +215,8 @@ export function getResolvers(kernel: DnsKernel<ResolverState & DnsKernelContext>
  * addResolver(kernel, '9.9.9.9');
  * ```
  */
-export function addResolver(kernel: DnsKernel<ResolverState & DnsKernelContext>, server: string): void {
-  if (!isValidHost(server)) {
+export function addResolver(kernel: PluginKernel, server: string): void {
+  if (!parseServerAddress(server)) {
     throw new Error(`Invalid DNS server: ${server}`);
   }
 
@@ -239,7 +243,7 @@ export function addResolver(kernel: DnsKernel<ResolverState & DnsKernelContext>,
  * ```
  */
 export function removeResolver(
-  kernel: DnsKernel<ResolverState & DnsKernelContext>,
+  kernel: PluginKernel,
   server: string,
 ): boolean {
   const state = kernel.context.customState;
@@ -274,7 +278,7 @@ export function removeResolver(
  * ```
  */
 export function getResolverHealth(
-  kernel: DnsKernel<ResolverState & DnsKernelContext>,
+  kernel: PluginKernel,
   server: string,
 ): boolean | undefined {
   const state = kernel.context.customState;
@@ -295,7 +299,7 @@ export function getResolverHealth(
  * ```
  */
 export function setResolverHealth(
-  kernel: DnsKernel<ResolverState & DnsKernelContext>,
+  kernel: PluginKernel,
   server: string,
   healthy: boolean,
 ): void {

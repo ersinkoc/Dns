@@ -2,7 +2,7 @@
  * Record parser plugin tests
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { DnsKernel } from '../../src/kernel.js';
 import {
   recordParserPlugin,
@@ -10,7 +10,6 @@ import {
   setParsedResponse,
   clearParsedResponses,
 } from '../../src/plugins/core/record-parser.js';
-import { DnsError } from '../../src/errors.js';
 
 describe('recordParserPlugin', () => {
   let kernel: DnsKernel;
@@ -182,7 +181,6 @@ describe('clearParsedResponses', () => {
 describe('record parser events', () => {
   let kernel: DnsKernel;
   let parsedResponseData: unknown | undefined;
-  let errorData: unknown | undefined;
 
   beforeEach(() => {
     kernel = new DnsKernel({});
@@ -191,9 +189,6 @@ describe('record parser events', () => {
     // Track events
     kernel.on('parsed-response', (data: unknown) => {
       parsedResponseData = data;
-    });
-    kernel.on('error', (data: unknown) => {
-      errorData = data;
     });
   });
 
@@ -369,7 +364,7 @@ describe('record parser query lifecycle', () => {
     kernel.use(recordParserPlugin);
   });
 
-  it('should not clean up query after error response', async () => {
+  it('should clean up query after error response', async () => {
     await kernel.emit('query', {
       queryId: 123,
       query: { name: 'example.com', type: 'A' },
@@ -384,9 +379,9 @@ describe('record parser query lifecycle', () => {
       buffer: Buffer.from([0x00, 0x00]), // Too short to be valid
     } as never);
 
-    // Query should NOT be cleaned up after error (query stays in map)
+    // Query is forgotten after its response, even when parsing fails
     queries = kernel.getState('queries') as Map<number, unknown>;
-    expect(queries.has(123)).toBe(true);
+    expect(queries.has(123)).toBe(false);
   });
 
   it('should clean up query after successful parse', async () => {
@@ -530,7 +525,7 @@ describe('record parser error handling', () => {
     expect((errorData as { message: string }).message).toContain('example.com');
   });
 
-  it('should keep query after NXDOMAIN error', async () => {
+  it('should remove query after NXDOMAIN error', async () => {
     await kernel.emit('query', {
       queryId: 123,
       query: { name: 'example.com', type: 'A' },
@@ -556,12 +551,12 @@ describe('record parser error handling', () => {
       buffer: nxdomainResponse,
     } as never);
 
-    // Query should NOT be cleaned up after NXDOMAIN
+    // Query is forgotten after NXDOMAIN (no unbounded growth)
     const queries = kernel.getState('queries') as Map<number, unknown>;
-    expect(queries.has(123)).toBe(true);
+    expect(queries.has(123)).toBe(false);
   });
 
-  it('should keep query after SERVFAIL error', async () => {
+  it('should remove query after SERVFAIL error', async () => {
     await kernel.emit('query', {
       queryId: 123,
       query: { name: 'example.com', type: 'A' },
@@ -587,9 +582,9 @@ describe('record parser error handling', () => {
       buffer: servfailResponse,
     } as never);
 
-    // Query should NOT be cleaned up after SERVFAIL
+    // Query is forgotten after SERVFAIL (no unbounded growth)
     const queries = kernel.getState('queries') as Map<number, unknown>;
-    expect(queries.has(123)).toBe(true);
+    expect(queries.has(123)).toBe(false);
   });
 });
 
@@ -632,7 +627,7 @@ describe('record parser SRV sorting', () => {
       0x00, 0x21, // Type: SRV (33)
       0x00, 0x01, // Class: IN (1)
       0x00, 0x00, 0x00, 0x3c, // TTL: 60
-      0x00, 0x14, // RDLENGTH: 20
+      0x00, 0x19, // RDLENGTH: 25
       0x00, 0x14, // Priority: 20
       0x00, 0x0a, // Weight: 10
       0x13, 0x88, // Port: 5000
@@ -645,7 +640,7 @@ describe('record parser SRV sorting', () => {
       0x00, 0x21, // Type: SRV (33)
       0x00, 0x01, // Class: IN (1)
       0x00, 0x00, 0x00, 0x3c, // TTL: 60
-      0x00, 0x14, // RDLENGTH: 20
+      0x00, 0x19, // RDLENGTH: 25
       0x00, 0x0a, // Priority: 10
       0x00, 0x05, // Weight: 5
       0x13, 0xc4, // Port: 5060
@@ -694,7 +689,7 @@ describe('record parser SRV sorting', () => {
       0x00, 0x21, // Type: SRV (33)
       0x00, 0x01, // Class: IN (1)
       0x00, 0x00, 0x00, 0x3c, // TTL: 60
-      0x00, 0x14, // RDLENGTH: 20
+      0x00, 0x19, // RDLENGTH: 25
       0x00, 0x0a, // Priority: 10
       0x00, 0x05, // Weight: 5
       0x13, 0xc4, // Port: 5060

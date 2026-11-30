@@ -16,17 +16,17 @@ const loggingPlugin: DnsPlugin = {
     console.log('[Plugin] Installing query logger');
 
     // Listen for query events
-    kernel.on('query', async (data) => {
+    kernel.on('query', async (data: unknown) => {
       console.log('[Plugin] Query initiated:', data);
     });
 
     // Listen for response events
-    kernel.on('response', async (data) => {
+    kernel.on('response', async (data: unknown) => {
       console.log('[Plugin] Response received:', data);
     });
 
     // Listen for error events
-    kernel.on('error', async (error) => {
+    kernel.on('error', async (error: unknown) => {
       console.error('[Plugin] Error occurred:', error);
     });
   },

@@ -16,6 +16,13 @@ import { ValidationError } from '../errors.js';
 const POINTER_MASK = 0xc0;
 
 /**
+ * Maximum length of an encoded domain name (RFC 1035 section 2.3.4).
+ *
+ * @internal
+ */
+const MAX_NAME_LENGTH = 255;
+
+/**
  * Encode a domain name to DNS wire format.
  *
  * Supports label compression if an optional compression map is provided.
@@ -31,12 +38,15 @@ const POINTER_MASK = 0xc0;
  * ```
  */
 export function encodeName(name: string, compression?: Map<string, number>): Buffer {
-  if (!name) {
+  // A single trailing dot marks a fully-qualified name; it is not a label.
+  const fqdn = name.endsWith('.') ? name.slice(0, -1) : name;
+  if (!fqdn) {
     return Buffer.from([0]);
   }
 
   const buffers: Buffer[] = [];
-  const labels = name.split('.');
+  const labels = fqdn.split('.');
+  let length = 0;
 
   for (let i = 0; i < labels.length; i++) {
     const label = labels[i]!;
@@ -45,31 +55,34 @@ export function encodeName(name: string, compression?: Map<string, number>): Buf
     // Check if we can use a compression pointer
     if (compression?.has(fullName)) {
       const pointer = compression.get(fullName)!;
-      buffers.push(Buffer.from([(POINTER_MASK | (pointer >> 8)), pointer & 0xff]));
-      break;
+      buffers.push(Buffer.from([POINTER_MASK | ((pointer >> 8) & 0x3f), pointer & 0xff]));
+      return Buffer.concat(buffers);
     }
 
-    // Store current position for compression
-    const currentPos = buffers.reduce((sum, buf) => sum + buf.length, 0) + (i === 0 ? 0 : 2);
-
     // Encode label length and label
-    /* v8 ignore next */
-    const labelBuffer = Buffer.from(label ?? '', 'latin1');
+    const labelBuffer = Buffer.from(label, 'latin1');
+    if (labelBuffer.length === 0) {
+      throw new ValidationError(`Empty label in domain name: ${name}`, name);
+    }
     if (labelBuffer.length > 63) {
       throw new ValidationError(`Label too long: ${label}`, label);
     }
-    buffers.push(Buffer.from([labelBuffer.length]));
-    buffers.push(labelBuffer);
 
-    // Store position for future compression
-    if (compression && !compression.has(fullName)) {
-      compression.set(fullName, currentPos);
+    // Store position (relative to the start of this name) for future compression
+    if (compression) {
+      compression.set(fullName, length);
     }
+
+    buffers.push(Buffer.from([labelBuffer.length]), labelBuffer);
+    length += 1 + labelBuffer.length;
   }
 
-  // Add root label
-  if (buffers.length === labels.length) {
-    buffers.push(Buffer.from([0]));
+  // Root label terminates every uncompressed name
+  buffers.push(Buffer.from([0]));
+  length += 1;
+
+  if (length > MAX_NAME_LENGTH) {
+    throw new ValidationError(`Domain name too long: ${name}`, name);
   }
 
   return Buffer.concat(buffers);
@@ -168,8 +181,15 @@ export function encodeQuery(id: number, name: string, type: RecordType, recursio
   parts.push(header);
 
   // Question section
+  if (!Object.prototype.hasOwnProperty.call(RECORD_TYPE_VALUES, type)) {
+    throw new ValidationError(`Unsupported record type: ${String(type)}`, type);
+  }
+  const typeValue = RECORD_TYPE_VALUES[type];
   parts.push(encodeName(name));
-  parts.push(Buffer.from([RECORD_TYPE_VALUES[type], 1])); // QTYPE, QCLASS (IN)
+  const question = Buffer.alloc(4);
+  question.writeUInt16BE(typeValue, 0); // QTYPE (16 bits)
+  question.writeUInt16BE(1, 2); // QCLASS = IN (16 bits)
+  parts.push(question);
 
   return Buffer.concat(parts);
 }
@@ -211,68 +231,36 @@ export function decodeResponse(buffer: Buffer) {
     questions.push({ name, type, class_ });
   }
 
-  // Decode answers
-  const answers: {
-    name: string;
-    type: number;
-    class_: number;
-    ttl: number;
-    rdlength: number;
-    rdata: Buffer;
-  }[] = [];
-  for (let i = 0; i < ancount; i++) {
-    const [name, newOffset] = decodeName(buffer, offset);
-    offset = newOffset;
-    const type = buffer.readUInt16BE(offset);
-    const class_ = buffer.readUInt16BE(offset + 2);
-    const ttl = buffer.readUInt32BE(offset + 4);
-    const rdlength = buffer.readUInt16BE(offset + 8);
-    const rdata = buffer.subarray(offset + 10, offset + 10 + rdlength);
-    offset += 10 + rdlength;
-    answers.push({ name, type, class_, ttl, rdlength, rdata });
-  }
+  // Decode answer, authority and additional sections
+  const readSection = (count: number) => {
+    const records: {
+      name: string;
+      type: number;
+      class_: number;
+      ttl: number;
+      rdlength: number;
+      rdata: Buffer;
+    }[] = [];
+    for (let i = 0; i < count; i++) {
+      const [name, newOffset] = decodeName(buffer, offset);
+      offset = newOffset;
+      const type = buffer.readUInt16BE(offset);
+      const class_ = buffer.readUInt16BE(offset + 2);
+      const ttl = buffer.readUInt32BE(offset + 4);
+      const rdlength = buffer.readUInt16BE(offset + 8);
+      if (offset + 10 + rdlength > buffer.length) {
+        throw new Error('Record data exceeds response length');
+      }
+      const rdata = buffer.subarray(offset + 10, offset + 10 + rdlength);
+      offset += 10 + rdlength;
+      records.push({ name, type, class_, ttl, rdlength, rdata });
+    }
+    return records;
+  };
 
-  // Decode authority section
-  const authorities: {
-    name: string;
-    type: number;
-    class_: number;
-    ttl: number;
-    rdlength: number;
-    rdata: Buffer;
-  }[] = [];
-  for (let i = 0; i < nscount; i++) {
-    const [name, newOffset] = decodeName(buffer, offset);
-    offset = newOffset;
-    const type = buffer.readUInt16BE(offset);
-    const class_ = buffer.readUInt16BE(offset + 2);
-    const ttl = buffer.readUInt32BE(offset + 4);
-    const rdlength = buffer.readUInt16BE(offset + 8);
-    const rdata = buffer.subarray(offset + 10, offset + 10 + rdlength);
-    offset += 10 + rdlength;
-    authorities.push({ name, type, class_, ttl, rdlength, rdata });
-  }
-
-  // Decode additional section
-  const additionals: {
-    name: string;
-    type: number;
-    class_: number;
-    ttl: number;
-    rdlength: number;
-    rdata: Buffer;
-  }[] = [];
-  for (let i = 0; i < arcount; i++) {
-    const [name, newOffset] = decodeName(buffer, offset);
-    offset = newOffset;
-    const type = buffer.readUInt16BE(offset);
-    const class_ = buffer.readUInt16BE(offset + 2);
-    const ttl = buffer.readUInt32BE(offset + 4);
-    const rdlength = buffer.readUInt16BE(offset + 8);
-    const rdata = buffer.subarray(offset + 10, offset + 10 + rdlength);
-    offset += 10 + rdlength;
-    additionals.push({ name, type, class_, ttl, rdlength, rdata });
-  }
+  const answers = readSection(ancount);
+  const authorities = readSection(nscount);
+  const additionals = readSection(arcount);
 
   return {
     id,

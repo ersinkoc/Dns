@@ -48,6 +48,8 @@ export type {
   ResolverStats,
   PluginContext,
   KernelEvent,
+  DnsPlugin,
+  EventListener,
 } from './types.js';
 export { DnsErrorCode } from './types.js';
 
@@ -56,9 +58,12 @@ export { DnsError, ValidationError, PluginError } from './errors.js';
 
 // Kernel
 export { DnsKernel, createKernel } from './kernel.js';
+export type { DnsKernelContext, PluginKernel } from './kernel.js';
 
 // Resolver
-import { createResolver as createDnsResolver } from './core/resolver.js';
+import { createResolver as createDnsResolver, DnsResolver } from './core/resolver.js';
+import { ipToReverse } from './utils/ip.js';
+import type { RecordType, RecordTypeMap, QueryOptions, ResolverOptions } from './types.js';
 export { DnsResolver, createResolver } from './core/resolver.js';
 
 // Low-level utilities
@@ -155,6 +160,26 @@ export {
 // Create the base resolver instance
 const _resolver = createDnsResolver();
 
+// Keep a reference to the original method: `dns.resolve` below replaces
+// `resolve` on the instance itself, so calling `_resolver.resolve` from inside
+// it would recurse forever.
+const resolveResponse = _resolver.resolve.bind(_resolver);
+
+/**
+ * Convenience API of the default resolver. `resolve` returns only the records
+ * (use `dns.createResolver()` for full response metadata).
+ */
+export interface DefaultDns {
+  /** Create a new DNS resolver. */
+  createResolver(options?: ResolverOptions): DnsResolver;
+  /** Resolve DNS records for a domain (returns only records). */
+  resolve<T extends RecordType>(domain: string, type: T, options?: QueryOptions): Promise<RecordTypeMap[T][]>;
+  /** Reverse DNS lookup (first PTR record, or `''` if none). */
+  reverse(ip: string): Promise<string>;
+  /** Reverse DNS lookup with all PTR records. */
+  reverseAll(ip: string): Promise<string[]>;
+}
+
 /**
  * Default DNS resolver instance.
  *
@@ -167,7 +192,7 @@ const _resolver = createDnsResolver();
  * const records = await dns.resolve('example.com', 'A');
  * ```
  */
-export const dns = Object.assign(_resolver, {
+export const dns: DefaultDns & DnsResolver = Object.assign(_resolver, {
   /**
    * Create a new DNS resolver.
    *
@@ -182,7 +207,7 @@ export const dns = Object.assign(_resolver, {
    * });
    * ```
    */
-  createResolver(options?: import('./types.js').ResolverOptions) {
+  createResolver(options?: ResolverOptions): DnsResolver {
     return createDnsResolver(options);
   },
 
@@ -203,14 +228,13 @@ export const dns = Object.assign(_resolver, {
    * console.log(mx); // [{ priority: 5, exchange: '...' }]
    * ```
    */
-  /* v8 ignore next 8 */
-  async resolve<T extends import('./types.js').RecordType>(
+  async resolve<T extends RecordType>(
     domain: string,
     type: T,
-    options?: import('./types.js').QueryOptions,
-  ): Promise<import('./types.js').RecordTypeMap[T][]> {
-    const result = await _resolver.resolve(domain, type, options);
-    return result.records as import('./types.js').RecordTypeMap[T][];
+    options?: QueryOptions,
+  ): Promise<RecordTypeMap[T][]> {
+    const result = await resolveResponse(domain, type, options);
+    return result.records;
   },
 
   /**
@@ -225,13 +249,9 @@ export const dns = Object.assign(_resolver, {
    * console.log(hostname); // 'dns.google'
    * ```
    */
-  /* v8 ignore next 7 */
   async reverse(ip: string): Promise<string> {
-    const { ipToReverse } = await import('./utils/ip.js');
-    const reverseDomain = ipToReverse(ip);
-    const result = await _resolver.resolve(reverseDomain, 'PTR');
-    const records = result.records as string[];
-    return Array.isArray(records) ? records[0] ?? '' : String(records);
+    const result = await resolveResponse(ipToReverse(ip), 'PTR');
+    return result.records[0] ?? '';
   },
 
   /**
@@ -246,16 +266,8 @@ export const dns = Object.assign(_resolver, {
    * console.log(ptrs); // ['dns.google']
    * ```
    */
-  /* v8 ignore next 7 */
   async reverseAll(ip: string): Promise<string[]> {
-    const { ipToReverse } = await import('./utils/ip.js');
-    const reverseDomain = ipToReverse(ip);
-    const result = await _resolver.resolve(reverseDomain, 'PTR');
-    const records = result.records as string[];
-    return Array.isArray(records) ? records : [String(records)];
+    const result = await resolveResponse(ipToReverse(ip), 'PTR');
+    return result.records;
   },
 });
-
-// Re-export types
-// Note: DnsPlugin type is not currently exported from kernel.js
-// Users should extend the Plugin interface from types.js directly

@@ -7,7 +7,7 @@
  */
 
 import type { DnsPlugin } from '../../types.js';
-import type { DnsKernelContext } from '../../kernel.js';
+import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
 import type { DnsQuery, RecordType } from '../../types.js';
 import { DnsKernel } from '../../kernel.js';
 import { buildQuery, resetQueryIdCounter } from '../../core/query.js';
@@ -70,7 +70,7 @@ export const queryBuilderPlugin: DnsPlugin<QueryBuilderState & DnsKernelContext>
  * ```
  */
 export function buildQueryWithKernel(
-  kernel: DnsKernel<QueryBuilderState & DnsKernelContext>,
+  kernel: PluginKernel,
   domain: string,
   type: RecordType,
   options?: {
@@ -84,8 +84,10 @@ export function buildQueryWithKernel(
   const pendingQueries = state.pendingQueries as Map<number, DnsQuery>;
   const nextId = (state.nextId as number) % 65536;
 
-  // Build query buffer
+  // Build query buffer; the wire ID must be the ID returned to the caller so
+  // that responses can be matched to this query.
   const buffer = buildQuery(domain, type, { recursionDesired: true });
+  buffer.writeUInt16BE(nextId, 0);
 
   // Store pending query
   const query: DnsQuery = { name: domain, type, options };
@@ -113,7 +115,7 @@ export function buildQueryWithKernel(
  * ```
  */
 export function getPendingQuery(
-  kernel: DnsKernel<QueryBuilderState & DnsKernelContext>,
+  kernel: PluginKernel,
   queryId: number,
 ): DnsQuery | undefined {
   const state = kernel.context.customState;
@@ -134,7 +136,7 @@ export function getPendingQuery(
  * ```
  */
 export function removePendingQuery(
-  kernel: DnsKernel<QueryBuilderState & DnsKernelContext>,
+  kernel: PluginKernel,
   queryId: number,
 ): boolean {
   const state = kernel.context.customState;
@@ -152,7 +154,7 @@ export function removePendingQuery(
  * clearPendingQueries(kernel);
  * ```
  */
-export function clearPendingQueries(kernel: DnsKernel<QueryBuilderState & DnsKernelContext>): void {
+export function clearPendingQueries(kernel: PluginKernel): void {
   const state = kernel.context.customState;
   (state.pendingQueries as Map<number, DnsQuery>).clear();
 }
@@ -167,7 +169,7 @@ export function clearPendingQueries(kernel: DnsKernel<QueryBuilderState & DnsKer
  * resetQueryCounter(kernel);
  * ```
  */
-export function resetQueryCounter(kernel: DnsKernel<QueryBuilderState & DnsKernelContext>): void {
+export function resetQueryCounter(kernel: PluginKernel): void {
   resetQueryIdCounter();
   kernel.setState('nextId', 0);
 }

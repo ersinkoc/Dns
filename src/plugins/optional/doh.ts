@@ -7,8 +7,7 @@
  */
 
 import type { DnsPlugin, QueryOptions } from '../../types.js';
-import type { DnsKernelContext } from '../../kernel.js';
-import { DnsKernel } from '../../kernel.js';
+import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
 
 /**
  * DoH plugin state.
@@ -95,7 +94,7 @@ export const dohPlugin: DnsPlugin<DohPluginState & DnsKernelContext> = {
  * ```
  */
 export async function dohQuery(
-  kernel: DnsKernel<DohPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   queryBuffer: Buffer,
   options?: QueryOptions,
 ): Promise<Buffer> {
@@ -148,7 +147,7 @@ export async function dohQuery(
  * ```
  */
 export async function dohQueryGet(
-  kernel: DnsKernel<DohPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   queryBuffer: Buffer,
   options?: QueryOptions,
 ): Promise<Buffer> {
@@ -204,7 +203,7 @@ export async function dohQueryGet(
  * ```
  */
 export function dohSetServer(
-  kernel: DnsKernel<DohPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   server: string,
 ): void {
   kernel.setState('server', server);
@@ -222,7 +221,7 @@ export function dohSetServer(
  * ```
  */
 export function dohGetServer(
-  kernel: DnsKernel<DohPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
 ): string {
   return kernel.getState('server') as string;
 }
@@ -240,7 +239,7 @@ export function dohGetServer(
  * ```
  */
 export function dohSetHeader(
-  kernel: DnsKernel<DohPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
   name: string,
   value: string,
 ): void {
@@ -261,7 +260,7 @@ export function dohSetHeader(
  * ```
  */
 export function dohGetConfig(
-  kernel: DnsKernel<DohPluginState & DnsKernelContext>,
+  kernel: PluginKernel,
 ): {
   server: string;
   timeout: number;

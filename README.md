@@ -9,7 +9,7 @@ Zero-dependency DNS lookup library with DNS-over-HTTPS, caching, and DNSSEC vali
 [![Node.js](https://img.shields.io/badge/Node.js-%3E=18-green)](https://nodejs.org/)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
-[Documentation](https://dns.oxog.dev) · [GitHub](https://github.com/ersinkoc/dns)
+[Documentation](https://dns.oxog.dev) · [GitHub](https://github.com/ersinkoc/Dns)
 
 </div>
 
@@ -19,8 +19,9 @@ Zero-dependency DNS lookup library with DNS-over-HTTPS, caching, and DNSSEC vali
 - **All Major Record Types** - A, AAAA, MX, TXT, CNAME, NS, SRV, SOA, CAA
 - **DNS-over-HTTPS (DoH)** - Secure, privacy-preserving DNS queries
 - **Intelligent Caching** - TTL-aware caching with LRU eviction
-- **DNSSEC Validation** - Optional DNSSEC signature validation
-- **Multiple Resolvers** - Configure multiple DNS servers with failover
+- **DNSSEC (AD flag)** - Optionally request and report upstream DNSSEC validation
+- **Multiple Resolvers** - Configure multiple DNS servers (IPv4, IPv6, custom ports) with failover and retries
+- **UDP, TCP and DoH** - Automatic TCP fallback for truncated UDP answers
 - **Plugin Architecture** - Extensible micro-kernel design
 - **100% TypeScript** - Full type safety with strict mode
 - **100% Test Coverage** - Comprehensive test suite
@@ -133,6 +134,33 @@ const resolver = createResolver({
 const servers = resolver.getServers();
 ```
 
+Servers may be IPv4 or IPv6 addresses or host names, optionally with a port:
+`'1.1.1.1'`, `'2606:4700:4700::1111'`, `'127.0.0.1:5353'`, `'[::1]:5353'`.
+Timeouts, network errors, `SERVFAIL` and `REFUSED` answers are retried (on the
+next server when there is one) up to `retries` times; `NXDOMAIN` is not retried.
+
+## TCP
+
+```typescript
+const resolver = createResolver({ type: 'tcp', servers: ['8.8.8.8'] });
+```
+
+Over UDP (the default), truncated answers are retried over TCP automatically.
+
+## DNSSEC
+
+```typescript
+const resolver = createResolver({ dnssec: { enabled: true, requireValid: true } });
+
+const result = await resolver.resolve('example.com', 'A');
+console.log(result.dnssecValid); // true when the upstream resolver validated the answer
+```
+
+With `dnssec` enabled the resolver asks the upstream (validating) server to report
+validation and exposes its AD flag as `dnssecValid`; `requireValid: true` turns
+unauthenticated answers into a `DNSSEC_INVALID` error. Signatures are not verified
+locally, so only rely on this with a trusted resolver over a trusted path (e.g. DoH).
+
 ## Error Handling
 
 ```typescript
@@ -208,4 +236,4 @@ MIT © 2025 Ersin Koç
 
 ---
 
-[Documentation](https://dns.oxog.dev) · [GitHub](https://github.com/ersinkoc/dns)
+[Documentation](https://dns.oxog.dev) · [GitHub](https://github.com/ersinkoc/Dns)
