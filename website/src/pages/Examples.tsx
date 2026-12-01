@@ -15,12 +15,12 @@ const EXAMPLES = [
 
 // A record lookup
 const ips = await dns.resolve('example.com', 'A');
-console.log(ips); // ['93.184.216.34']
+console.log(ips); // e.g. ['93.184.216.34']
 
 // MX record lookup
 const mx = await dns.resolve('gmail.com', 'MX');
 console.log(mx);
-// [{ priority: 5, exchange: 'gmail-smtp-in.l.google.com' }, ...]`,
+// e.g. [{ priority: 5, exchange: 'gmail-smtp-in.l.google.com' }, ...]`,
       },
       {
         title: 'All Record Types',
@@ -28,12 +28,17 @@ console.log(mx);
         description: 'Demonstrates all supported DNS record types.',
         code: `import { dns } from '@oxog/dns';
 
-const types = ['A', 'AAAA', 'MX', 'TXT', 'CNAME', 'NS', 'SRV', 'SOA', 'CAA'] as const;
+const types = ['A', 'AAAA', 'MX', 'TXT', 'NS', 'SOA', 'CAA'] as const;
 
 for (const type of types) {
+  // A name without records of this type resolves to []
   const result = await dns.resolve('example.com', type);
   console.log(\`\${type}:\`, result);
-}`,
+}
+
+console.log('CNAME:', await dns.resolve('www.example.com', 'CNAME'));
+console.log('SRV:', await dns.resolve('_ldap._tcp.example.com', 'SRV'));
+console.log('PTR:', await dns.reverseAll('8.8.8.8'));`,
       },
       {
         title: 'Reverse Lookup',
@@ -61,6 +66,8 @@ console.log(hostname6); // 'dns.google'`,
         code: `import { createResolver } from '@oxog/dns';
 
 const resolver = createResolver({
+  // IPv4/IPv6 addresses or host names, optionally with a port:
+  // '1.1.1.1', '2606:4700:4700::1111', '127.0.0.1:5353', '[::1]:5353'
   servers: ['8.8.8.8', '1.1.1.1'],
   timeout: 5000,
   retries: 3,
@@ -68,8 +75,10 @@ const resolver = createResolver({
 });
 
 const result = await resolver.resolve('example.com', 'A');
-console.log(result.records);
-console.log(result.ttl);`,
+console.log(result.records);  // e.g. ['93.184.216.34']
+console.log(result.ttl);      // seconds
+console.log(result.resolver); // which server answered
+console.log(result.duration); // milliseconds`,
       },
       {
         title: 'DNS-over-HTTPS',
@@ -101,12 +110,21 @@ console.log(result.records);`,
 const resolver = createResolver({
   servers: ['8.8.8.8', '1.1.1.1', '9.9.9.9'],
   rotationStrategy: 'failover',  // or 'round-robin', 'random'
-  healthCheck: true,
+  healthCheck: true,             // probe every server every 30 s in the background
   timeout: 3000
 });
 
 const result = await resolver.resolve('example.com', 'A');
-console.log('Active servers:', resolver.getServers());`,
+console.log('Answered by:', result.resolver);
+console.log('Configured servers:', resolver.getServers());
+
+// On-demand check: one probe per server, in parallel
+const report = await resolver.healthCheck();
+for (const { server, healthy, latency, error } of report) {
+  console.log(server, healthy ? \`ok in \${latency} ms\` : \`down: \${error?.code}\`);
+}
+
+await resolver.destroy(); // stops the background checks`,
       },
     ],
   },
@@ -135,7 +153,12 @@ console.log('Cached:', result1.cached); // false
 
 // Second request - cache hit
 const result2 = await resolver.resolve('example.com', 'A');
-console.log('Cached:', result2.cached); // true`,
+console.log('Cached:', result2.cached); // true
+console.log('From:', result2.resolver); // 'cache'
+
+// Bypass the cache for one query
+const fresh = await resolver.resolve('example.com', 'A', { noCache: true });
+console.log('Cached:', fresh.cached); // false`,
       },
       {
         title: 'Cache Statistics',
@@ -153,7 +176,7 @@ await resolver.resolve('example.com', 'A'); // cache hit
 // Get cache stats
 const stats = resolver.getCacheStats();
 console.log(stats);
-// { hits: 1, misses: 2, size: 2, hitRate: 0.333 }
+// { hits: 1, misses: 2, size: 2, hitRate: 0.333... }
 
 // Clear specific entry
 resolver.clearCache('example.com', 'A');
@@ -189,12 +212,13 @@ try {
         code: `import { createResolver, DnsError, DnsErrorCode } from '@oxog/dns';
 
 const resolver = createResolver({
-  timeout: 1000,  // 1 second timeout
-  retries: 0      // No retries
+  servers: ['192.0.2.1'], // TEST-NET address: never answers
+  timeout: 1000,          // 1 second per attempt
+  retries: 0              // No retries
 });
 
 try {
-  await resolver.resolve('slow-server.example.com', 'A');
+  await resolver.resolve('example.com', 'A');
 } catch (error) {
   if (error instanceof DnsError && error.code === DnsErrorCode.TIMEOUT) {
     console.log('Query timed out after 1 second');
@@ -208,7 +232,7 @@ try {
     items: [
       {
         title: 'Email Validation',
-        file: '07-real-world/validate-email-domain.ts',
+        file: '07-real-world/email-validation/validate-email-domain.ts',
         description: 'Verify email domains using MX records.',
         code: `import { dns, DnsError, DnsErrorCode } from '@oxog/dns';
 
@@ -232,19 +256,15 @@ console.log('Valid email domain:', isValid); // true`,
       },
       {
         title: 'Service Discovery',
-        file: '07-real-world/srv-discovery.ts',
+        file: '07-real-world/service-discovery/srv-discovery.ts',
         description: 'SRV-based service discovery.',
         code: `import { dns } from '@oxog/dns';
 
 async function discoverService(service: string, domain: string) {
   const name = \`_\${service}._tcp.\${domain}\`;
-  const records = await dns.resolve(name, 'SRV');
 
-  // Sort by priority and weight
-  return records.sort((a, b) => {
-    if (a.priority !== b.priority) return a.priority - b.priority;
-    return b.weight - a.weight;
-  });
+  // sortSrv: lowest priority first, higher weight first within a priority
+  return dns.resolve(name, 'SRV', { sortSrv: true });
 }
 
 const servers = await discoverService('ldap', 'example.com');

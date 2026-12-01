@@ -24,9 +24,39 @@ const EXAMPLE_DOMAINS = [
 
 interface QueryResult {
   records: string[];
+  /** The same answer in the shape @oxog/dns returns it (for the code sample) */
+  libraryRecords: unknown[];
   ttl: number;
   server: string;
   duration: number;
+}
+
+/** DNS type numbers of the playground record types */
+const TYPE_VALUES: Record<RecordType, number> = { A: 1, NS: 2, CNAME: 5, MX: 15, TXT: 16, AAAA: 28 };
+
+/** Convert one Cloudflare JSON answer into the value @oxog/dns returns for it */
+function toLibraryRecord(type: RecordType, data: string): unknown {
+  const stripDot = (name: string) => name.replace(/\.$/, '');
+  switch (type) {
+    case 'MX': {
+      const [priority, exchange = ''] = data.split(' ');
+      return { priority: Number(priority), exchange: stripDot(exchange) };
+    }
+    case 'TXT':
+      // "part one" "part two" -> joined, like @oxog/dns does
+      return (data.match(/"((?:[^"\\]|\\.)*)"/g) ?? [data])
+        .map((part) =>
+          part
+            .replace(/^"|"$/g, '')
+            .replace(/\\(\d{3}|.)/g, (_, c: string) => (c.length === 3 ? String.fromCharCode(Number(c)) : c)),
+        )
+        .join('');
+    case 'NS':
+    case 'CNAME':
+      return stripDot(data);
+    default:
+      return data;
+  }
 }
 
 export function Playground() {
@@ -72,17 +102,18 @@ export function Playground() {
         throw new Error(errorMessages[data.Status] || 'Unknown DNS error');
       }
 
-      // Extract answers from the response
-      const answers = data.Answer || [];
-      const ttl = answers.length > 0 ? answers[0].TTL : 0;
+      // Keep only answers of the requested type (a CNAME chain may precede them),
+      // like @oxog/dns does
+      const allAnswers: { type: number; data: string; TTL: number }[] = data.Answer || [];
+      const answers = allAnswers.filter((record) => record.type === TYPE_VALUES[recordType]);
+      // @oxog/dns reports the lowest TTL of the whole answer section
+      const ttl = allAnswers.length > 0 ? Math.min(...allAnswers.map((record) => record.TTL)) : 0;
 
-      // Format the response based on record type
-      const records = answers.map((record: { type: number; data: string }) => {
-        return record.data;
-      });
+      const records = answers.map((record) => record.data);
 
       setResult({
         records,
+        libraryRecords: records.map((record) => toLibraryRecord(recordType, record)),
         ttl,
         server: '1.1.1.1 (Cloudflare)',
         duration,
@@ -101,11 +132,14 @@ export function Playground() {
     setError(null);
   };
 
-  const generatedCode = `import { dns } from '@oxog/dns';
+  const generatedCode = `import { createResolver } from '@oxog/dns';
 
-const result = await dns.resolve('${domain}', '${recordType}');
-console.log(result);
-// ${result ? JSON.stringify(result.records) : "['...']"}`;
+// The same lookup with @oxog/dns, over RFC 8484 DNS-over-HTTPS to Cloudflare
+const resolver = createResolver({ type: 'doh', server: 'https://cloudflare-dns.com/dns-query' });
+
+const { records } = await resolver.resolve('${domain}', '${recordType}');
+console.log(records);
+// ${result ? JSON.stringify(result.libraryRecords) : '[...]'}`;
 
   return (
     <div className="container mx-auto px-4 py-12">
@@ -113,7 +147,7 @@ console.log(result);
         <header className="mb-8">
           <h1 className="text-4xl font-bold mb-4">DNS Playground</h1>
           <p className="text-lg text-muted-foreground">
-            Try out real DNS queries using Cloudflare's DNS-over-HTTPS API.
+            Try out real DNS queries using Cloudflare's DNS-over-HTTPS JSON API.
           </p>
         </header>
 
@@ -124,7 +158,8 @@ console.log(result);
             <div>
               <p className="text-sm font-medium">Live DNS Queries</p>
               <p className="text-sm text-muted-foreground">
-                Queries are executed in real-time using Cloudflare's DoH endpoint.
+                Your browser queries Cloudflare's DoH JSON API directly; the results show its raw answer data.
+                The code below performs the same lookup with @oxog/dns and shows the records in the shape the library returns.
               </p>
             </div>
           </div>
