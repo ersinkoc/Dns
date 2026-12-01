@@ -1,9 +1,9 @@
 export const PACKAGE_NAME = '@oxog/dns';
 export const PACKAGE_SHORT_NAME = 'dns';
-export const GITHUB_REPO = 'ersinkoc/dns';
+export const GITHUB_REPO = 'ersinkoc/Dns';
 export const NPM_PACKAGE = '@oxog/dns';
-export const VERSION = '1.0.0';
-export const DESCRIPTION = 'Zero-dependency DNS lookup library with DoH, caching, and DNSSEC validation';
+export const VERSION = '1.2.0';
+export const DESCRIPTION = 'Zero-dependency DNS resolver for Node.js and browsers: UDP, TCP and DNS-over-HTTPS, with caching, retries and failover';
 export const DOMAIN = 'dns.oxog.dev';
 export const AUTHOR = 'Ersin KOC';
 export const AUTHOR_GITHUB = 'https://github.com/ersinkoc';
@@ -26,20 +26,11 @@ export const DOCS_SIDEBAR = [
     ],
   },
   {
-    title: 'Core Concepts',
+    title: 'Reference',
     items: [
-      { href: '/docs/resolvers', label: 'Resolvers' },
-      { href: '/docs/record-types', label: 'Record Types' },
-      { href: '/docs/caching', label: 'Caching' },
-      { href: '/docs/doh', label: 'DNS-over-HTTPS' },
-    ],
-  },
-  {
-    title: 'Advanced',
-    items: [
-      { href: '/docs/dnssec', label: 'DNSSEC Validation' },
-      { href: '/docs/error-handling', label: 'Error Handling' },
-      { href: '/docs/plugins', label: 'Plugin System' },
+      { href: '/api', label: 'API Reference' },
+      { href: '/examples', label: 'Examples' },
+      { href: '/plugins', label: 'Plugin System' },
     ],
   },
 ] as const;
@@ -61,31 +52,31 @@ export const FEATURES = [
   {
     icon: 'Zap',
     title: 'Zero Dependencies',
-    description: 'No runtime dependencies. Everything is implemented from scratch for maximum control and minimal bundle size.',
+    description: 'No runtime dependencies. The DNS wire format, record parsers and transports are implemented in the package, on top of Node built-ins or fetch in the browser.',
   },
   {
     icon: 'Shield',
-    title: 'DNS-over-HTTPS',
-    description: 'Secure, privacy-preserving DNS queries with support for Cloudflare, Google, and Quad9.',
+    title: 'UDP, TCP & DNS-over-HTTPS',
+    description: 'UDP with automatic TCP fallback for truncated answers, plain TCP, or RFC 8484 DoH (e.g. Cloudflare, Google). DoH is the default in browsers.',
   },
   {
     icon: 'Database',
-    title: 'Intelligent Caching',
-    description: 'TTL-aware caching with LRU eviction, configurable limits, and automatic expiration.',
+    title: 'TTL-Aware Caching',
+    description: 'Optional cache (off by default) that expires answers with their TTL, clamps it with minTtl/maxTtl and drops the oldest entry at maxSize.',
   },
   {
     icon: 'Lock',
-    title: 'DNSSEC Validation',
-    description: 'Optional DNSSEC signature validation for security-critical applications.',
+    title: 'DNSSEC (AD Flag)',
+    description: "Ask a validating upstream resolver for its DNSSEC verdict and optionally reject unauthenticated answers. Signatures are not verified locally.",
   },
   {
     icon: 'Puzzle',
-    title: 'Plugin Architecture',
-    description: 'Extensible micro-kernel design with plugin system for custom functionality.',
+    title: 'Failover, Health Checks & Abort',
+    description: 'Multiple servers with failover, round-robin or random rotation, retries with backoff, health checks, AbortSignal and a concurrency limit.',
   },
   {
     icon: 'FileCode',
     title: 'TypeScript Native',
-    description: '100% TypeScript with strict mode. Full type safety and excellent IDE support.',
+    description: 'Written in strict TypeScript. Record types map to typed results, e.g. MX to { priority, exchange }.',
   },
 ] as const;

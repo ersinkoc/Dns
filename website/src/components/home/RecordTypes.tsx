@@ -9,7 +9,7 @@ export function RecordTypes() {
             Supported Record Types
           </h2>
           <p className="text-muted-foreground max-w-xl mx-auto">
-            Full support for all major DNS record types with type-safe responses.
+            Ten record types, each parsed into a typed result.
           </p>
         </div>
 

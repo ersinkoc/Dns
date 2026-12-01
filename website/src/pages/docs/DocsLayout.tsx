@@ -11,6 +11,13 @@ interface DocsLayoutProps {
   description?: string;
 }
 
+/** Source file (in src/pages/docs) of each docs route */
+const DOC_FILES: Record<string, string> = {
+  '/docs': 'Introduction',
+  '/docs/installation': 'Installation',
+  '/docs/quick-start': 'QuickStart',
+};
+
 interface DocPage {
   href: string;
   label: string;
@@ -27,9 +34,8 @@ export function DocsLayout({ children, title, description }: DocsLayoutProps) {
   const prevPage = currentIndex > 0 ? allPages[currentIndex - 1] : null;
   const nextPage = currentIndex < allPages.length - 1 ? allPages[currentIndex + 1] : null;
 
-  // Get GitHub edit URL
-  const pathSegments = location.pathname.split('/').filter(Boolean);
-  const fileName = pathSegments.length > 1 ? pathSegments.slice(1).join('/') : 'index';
+  // Get GitHub edit URL (source file of the current docs page)
+  const fileName = DOC_FILES[location.pathname] ?? 'Introduction';
   const editUrl = `https://github.com/${GITHUB_REPO}/edit/main/website/src/pages/docs/${fileName}.tsx`;
 
   return (

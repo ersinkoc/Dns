@@ -11,19 +11,19 @@ const STATS = [
     icon: TestTube,
     value: '100%',
     label: 'Test Coverage',
-    description: 'Comprehensive test suite',
+    description: 'Lines and branches, enforced in CI',
   },
   {
     icon: FileCode2,
     value: '100%',
     label: 'TypeScript',
-    description: 'Full type safety',
+    description: 'Strict mode, typed records',
   },
   {
     icon: Gauge,
-    value: '<10KB',
-    label: 'Bundle Size',
-    description: 'Minimal footprint',
+    value: '~10 KB',
+    label: 'Min + Gzip',
+    description: 'Browser build of createResolver (esbuild)',
   },
 ];
 

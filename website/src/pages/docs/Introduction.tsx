@@ -8,34 +8,38 @@ const QUICK_EXAMPLE = `import { dns } from '@oxog/dns';
 
 // Simple A record lookup
 const ips = await dns.resolve('example.com', 'A');
-console.log(ips); // ['93.184.216.34']`;
+console.log(ips); // e.g. ['93.184.216.34']`;
 
 const FEATURES = [
   { icon: Zap, title: 'Zero Dependencies', description: 'No runtime dependencies at all' },
-  { icon: Shield, title: 'DNS-over-HTTPS', description: 'Secure, privacy-preserving queries' },
-  { icon: Database, title: 'Intelligent Caching', description: 'TTL-aware with LRU eviction' },
-  { icon: Lock, title: 'DNSSEC Validation', description: 'Optional signature validation' },
-  { icon: Puzzle, title: 'Plugin Architecture', description: 'Extensible micro-kernel design' },
-  { icon: FileCode, title: '100% TypeScript', description: 'Full type safety with strict mode' },
+  { icon: Shield, title: 'UDP, TCP & DoH', description: 'TCP fallback for truncated answers; DoH in browsers' },
+  { icon: Database, title: 'TTL-Aware Caching', description: 'Optional; minTtl/maxTtl clamping and a size limit' },
+  { icon: Lock, title: 'DNSSEC (AD Flag)', description: "Reports the upstream resolver's DNSSEC verdict" },
+  { icon: Puzzle, title: 'Resilience', description: 'Failover, retries, health checks, AbortSignal' },
+  { icon: FileCode, title: '100% TypeScript', description: 'Strict mode, typed results per record type' },
 ];
 
 export function Introduction() {
   return (
     <DocsLayout
       title="Introduction"
-      description="Get started with @oxog/dns, a zero-dependency DNS library for Node.js."
+      description="Get started with @oxog/dns, a zero-dependency DNS library for Node.js and browsers."
     >
       <section className="mb-12">
         <h2 className="text-2xl font-bold mb-4">What is @oxog/dns?</h2>
         <p className="text-muted-foreground mb-4">
           <code className="px-1.5 py-0.5 rounded bg-muted text-sm">@oxog/dns</code> is a
-          zero-dependency DNS lookup library for Node.js. It provides a simple, type-safe
-          API for performing DNS queries with support for DNS-over-HTTPS, intelligent
-          caching, DNSSEC validation, and a powerful plugin architecture.
+          zero-dependency DNS lookup library for Node.js (UDP, TCP and DNS-over-HTTPS) and
+          browsers (DNS-over-HTTPS). It provides a small, type-safe API for DNS queries with
+          optional TTL-aware caching, retries and failover across several servers, health
+          checks, cancellation through <code className="px-1.5 py-0.5 rounded bg-muted text-sm">AbortSignal</code>,
+          and an event-based plugin kernel.
         </p>
         <p className="text-muted-foreground">
-          Unlike other DNS libraries, @oxog/dns has no runtime dependencies - everything
-          is implemented from scratch for maximum control, security, and minimal bundle size.
+          It has no runtime dependencies: DNS messages are encoded and parsed by the package
+          itself and sent with Node's <code className="px-1.5 py-0.5 rounded bg-muted text-sm">dgram</code>/<code className="px-1.5 py-0.5 rounded bg-muted text-sm">net</code> modules
+          or <code className="px-1.5 py-0.5 rounded bg-muted text-sm">fetch</code>. It is a stub resolver: it asks recursive
+          resolvers (Google and Cloudflare by default) and does not verify DNSSEC signatures itself.
         </p>
       </section>
 
@@ -73,7 +77,7 @@ export function Introduction() {
       <section className="mb-12">
         <h2 className="text-2xl font-bold mb-4">Supported Record Types</h2>
         <p className="text-muted-foreground mb-4">
-          @oxog/dns supports all major DNS record types:
+          @oxog/dns supports these ten record types (other types are rejected with <code className="px-1.5 py-0.5 rounded bg-muted text-sm">INVALID_QUERY</code>):
         </p>
         <div className="flex flex-wrap gap-2">
           {['A', 'AAAA', 'MX', 'TXT', 'CNAME', 'NS', 'SRV', 'SOA', 'CAA', 'PTR'].map((type) => (

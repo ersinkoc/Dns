@@ -2,24 +2,24 @@ import { CodeBlock } from '@/components/code/CodeBlock';
 
 const EXAMPLE_CODE = `import { dns } from '@oxog/dns';
 
-// Simple A record lookup
+// Simple A record lookup (returns the records only)
 const ips = await dns.resolve('example.com', 'A');
-console.log(ips); // ['93.184.216.34']
+console.log(ips); // e.g. ['93.184.216.34']
 
 // MX record lookup
 const mx = await dns.resolve('gmail.com', 'MX');
 console.log(mx);
-// [{ priority: 5, exchange: 'gmail-smtp-in.l.google.com' }]
+// e.g. [{ priority: 5, exchange: 'gmail-smtp-in.l.google.com' }, ...]
 
-// Create custom resolver with caching
+// Create a custom resolver with caching
 const resolver = dns.createResolver({
   servers: ['8.8.8.8', '1.1.1.1'],
   cache: { enabled: true }
 });
 
 const result = await resolver.resolve('example.com', 'A');
-console.log(result.records); // ['93.184.216.34']
-console.log(result.ttl); // 3600`;
+console.log(result.records); // e.g. ['93.184.216.34']
+console.log(result.ttl);     // lowest TTL of the answer, in seconds`;
 
 export function QuickExample() {
   return (
@@ -32,7 +32,7 @@ export function QuickExample() {
               Quick Start
             </h2>
             <p className="text-muted-foreground">
-              Create your first DNS lookup in seconds with our fluent builder API.
+              One call for a lookup, a resolver object when you need options and metadata.
             </p>
           </div>
 
@@ -54,7 +54,7 @@ export function QuickExample() {
             <CodeBlock
               code={EXAMPLE_CODE}
               language="typescript"
-              highlightLines={[4, 8, 17]}
+              highlightLines={[4, 8, 13, 18]}
             />
           </div>
         </div>

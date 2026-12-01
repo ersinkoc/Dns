@@ -6,28 +6,45 @@ const IMPORT_EXAMPLE = `// ESM
 import { dns, createResolver } from '@oxog/dns';
 
 // CommonJS
-const { dns, createResolver } = require('@oxog/dns');`;
+const { dns, createResolver } = require('@oxog/dns');
+
+// Plugins and their helpers live in a separate entry point
+import { metricsPlugin, getMetricsSummary } from '@oxog/dns/plugins';`;
+
+const BROWSER_EXAMPLE = `// Bundlers (Vite, webpack, esbuild, ...) pick the browser build automatically
+// through the "browser" export condition; '@oxog/dns/browser' selects it explicitly.
+import { createResolver } from '@oxog/dns';
+
+// DNS-over-HTTPS is the default (and only) transport in the browser build
+const resolver = createResolver({ server: 'https://dns.google/dns-query' });
+const { records } = await resolver.resolve('example.com', 'A');`;
 
 const TYPESCRIPT_EXAMPLE = `import { dns, DnsError, DnsErrorCode } from '@oxog/dns';
-import type { ResolverOptions, DnsRecord } from '@oxog/dns';
+import type { ResolverOptions, MxRecord, DnsResponse } from '@oxog/dns';
 
-// Full type safety and autocomplete
-const result = await dns.resolve('example.com', 'A');
-// result is string[]
+// Results are typed by record type
+const ips = await dns.resolve('example.com', 'A');
+// ips: string[]
 
 const mx = await dns.resolve('example.com', 'MX');
-// mx is { priority: number; exchange: string; }[]`;
+// mx: MxRecord[]  ({ priority: number; exchange: string })
+
+const options: ResolverOptions = { servers: ['1.1.1.1'], timeout: 2000 };
+const response: DnsResponse<MxRecord> = await dns
+  .createResolver(options)
+  .resolve('example.com', 'MX');`;
 
 export function Installation() {
   return (
     <DocsLayout
       title="Installation"
-      description="Install @oxog/dns in your Node.js project."
+      description="Install @oxog/dns in a Node.js or browser project."
     >
       <section className="mb-12">
         <h2 className="text-2xl font-bold mb-4">Requirements</h2>
         <ul className="list-disc list-inside text-muted-foreground space-y-2">
-          <li>Node.js 18.0 or higher</li>
+          <li>Node.js 18.0 or higher (UDP, TCP and DNS-over-HTTPS)</li>
+          <li>Or a browser with <code className="px-1.5 py-0.5 rounded bg-muted text-sm">fetch</code> (DNS-over-HTTPS only; the DoH server must allow cross-origin requests)</li>
           <li>TypeScript 5.0+ (for TypeScript users)</li>
         </ul>
       </section>
@@ -46,6 +63,16 @@ export function Installation() {
           @oxog/dns supports both ESM and CommonJS:
         </p>
         <CodeBlock code={IMPORT_EXAMPLE} language="typescript" />
+      </section>
+
+      <section className="mb-12">
+        <h2 className="text-2xl font-bold mb-4">Browser</h2>
+        <p className="text-muted-foreground mb-4">
+          The browser build contains no Node built-ins and does not need a <code className="px-1.5 py-0.5 rounded bg-muted text-sm">Buffer</code> polyfill.
+          Browsers cannot open UDP or TCP sockets, so <code className="px-1.5 py-0.5 rounded bg-muted text-sm">type: 'udp'</code> and{' '}
+          <code className="px-1.5 py-0.5 rounded bg-muted text-sm">type: 'tcp'</code> reject with a <code className="px-1.5 py-0.5 rounded bg-muted text-sm">NOT_SUPPORTED</code> error there.
+        </p>
+        <CodeBlock code={BROWSER_EXAMPLE} language="typescript" />
       </section>
 
       <section className="mb-12">

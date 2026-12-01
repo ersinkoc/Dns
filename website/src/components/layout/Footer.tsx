@@ -14,7 +14,7 @@ export function Footer() {
               <span className="font-semibold text-foreground">{PACKAGE_NAME}</span>
             </Link>
             <p className="text-sm text-muted-foreground">
-              Zero-dependency DNS lookup library with DoH, caching, and DNSSEC validation.
+              Zero-dependency DNS resolver for Node.js and browsers: UDP, TCP and DNS-over-HTTPS.
             </p>
           </div>
 

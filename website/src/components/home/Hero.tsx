@@ -27,7 +27,7 @@ export function Hero() {
 
           {/* Description */}
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto mb-8 leading-relaxed">
-            {DESCRIPTION}. The only DNS library you'll ever need for building professional applications.
+            {DESCRIPTION}.
           </p>
 
           {/* CTA Buttons */}
