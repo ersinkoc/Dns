@@ -37,7 +37,7 @@ export function httpFetch(
           ok: status >= 200 && status < 300,
           status,
           statusText: res.statusMessage ?? '',
-          arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) as ArrayBuffer,
+          arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
         });
       });
     });

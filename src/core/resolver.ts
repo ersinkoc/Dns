@@ -381,13 +381,13 @@ export class DnsResolver {
 
     // Update stats
     const state = this.kernel.context.customState;
-    (state.stats.totalQueries as number)++;
+    state.stats.totalQueries++;
 
     // Check cache
     const cacheKey = `${normalizedDomain}:${type}`;
     const cacheEntry = this._isCacheEnabled() && !options?.noCache ? this._checkCache(cacheKey) : undefined;
     if (cacheEntry) {
-      (state.cacheStats.hits as number)++;
+      state.cacheStats.hits++;
       return {
         records: cacheEntry.records as RecordTypeMap[T][],
         ttl: cacheEntry.ttl,
@@ -397,7 +397,7 @@ export class DnsResolver {
       };
     }
 
-    (state.cacheStats.misses as number)++;
+    state.cacheStats.misses++;
 
     // Execute query, retrying on transient failures (timeouts, network
     // errors, SERVFAIL/REFUSED, malformed responses) with backoff.
@@ -426,8 +426,8 @@ export class DnsResolver {
           }
 
           // Update stats
-          (state.stats.successfulQueries as number)++;
-          (state.stats.totalDuration as number) += duration;
+          state.stats.successfulQueries++;
+          state.stats.totalDuration += duration;
 
           return { ...result, cached: false, duration } as DnsResponse<RecordTypeMap[T]>;
         } catch (error) {
@@ -444,7 +444,7 @@ export class DnsResolver {
       scope.close();
     }
 
-    (state.stats.failedQueries as number)++;
+    state.stats.failedQueries++;
     void this.kernel.emit('error', lastError);
     throw lastError;
   }
@@ -858,7 +858,7 @@ export class DnsResolver {
    */
   private _checkCache(key: string): CacheEntry<unknown> | undefined {
     const state = this.kernel.context.customState;
-    const cache = state.cache as Map<string, CacheEntry<unknown>>;
+    const cache = state.cache;
 
     const entry = cache.get(key);
     if (!entry) return undefined;
@@ -887,7 +887,7 @@ export class DnsResolver {
    */
   private _cacheResult(key: string, records: unknown[], ttl: number, lifetime: number = ttl): void {
     const state = this.kernel.context.customState;
-    const cache = state.cache as Map<string, CacheEntry<unknown>>;
+    const cache = state.cache;
 
     if (!(lifetime > 0)) {
       cache.delete(key);
@@ -932,7 +932,7 @@ export class DnsResolver {
    */
   clearCache(domain?: string, type?: RecordType): void {
     const state = this.kernel.context.customState;
-    const cache = state.cache as Map<string, CacheEntry<unknown>>;
+    const cache = state.cache;
 
     if (domain && type) {
       const key = `${toQueryName(domain)}:${type}`;
@@ -955,8 +955,8 @@ export class DnsResolver {
    */
   getCacheStats(): CacheStats {
     const state = this.kernel.context.customState;
-    const cacheStats = state.cacheStats as { hits: number; misses: number };
-    const cache = state.cache as Map<string, CacheEntry<unknown>>;
+    const cacheStats = state.cacheStats;
+    const cache = state.cache;
 
     const total = cacheStats.hits + cacheStats.misses;
     const hitRate = total > 0 ? cacheStats.hits / total : 0;
@@ -982,12 +982,7 @@ export class DnsResolver {
    */
   getStats(): ResolverStats {
     const state = this.kernel.context.customState;
-    const stats = state.stats as {
-      totalQueries: number;
-      successfulQueries: number;
-      failedQueries: number;
-      totalDuration: number;
-    };
+    const stats = state.stats;
 
     return {
       totalQueries: stats.totalQueries,
@@ -1012,7 +1007,7 @@ export class DnsResolver {
    * ```
    */
   getServers(): string[] {
-    return [...(this.kernel.context.customState.servers as string[])];
+    return [...this.kernel.context.customState.servers];
   }
 
   /**

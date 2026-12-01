@@ -120,7 +120,7 @@ describe('Cache Get/Set Operations', () => {
     cacheSet(kernel, 'example.com:A', records, 1000);
 
     const cache = kernel.getState('cache') as Map<string, any>;
-    const entry = cache!.get('example.com:A');
+    const entry = cache.get('example.com:A');
 
     // TTL should be capped at 100 seconds
     const expectedExpiresAt = Date.now() + 100 * 1000;
@@ -595,7 +595,7 @@ describe('Cache onDestroy', () => {
     kernel.use(cachePlugin);
 
     expect(() => {
-      cachePlugin.onDestroy?.();
+      void cachePlugin.onDestroy?.();
     }).not.toThrow();
   });
 
@@ -605,7 +605,7 @@ describe('Cache onDestroy', () => {
 
     // onDestroy should be callable and do nothing
     if (cachePlugin.onDestroy) {
-      cachePlugin.onDestroy();
+      void cachePlugin.onDestroy();
     }
   });
 });
@@ -628,7 +628,7 @@ describe('Cache respectTtl false behavior', () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
 
     const cache = kernel.getState('cache') as Map<string, any>;
-    const entry = cache!.get('example.com:A');
+    const entry = cache.get('example.com:A');
 
     // TTL should be maxTtl (1000 seconds) when respectTtl is false
     const expectedExpiresAt = Date.now() + 1000 * 1000;
@@ -775,7 +775,7 @@ describe('Cache Edge Cases', () => {
     cacheSet(kernel, 'example.com:A', records, 5);
 
     const cache = kernel.getState('cache') as Map<string, any>;
-    const entry = cache!.get('example.com:A');
+    const entry = cache.get('example.com:A');
 
     // TTL should be capped at maxTtl (100 seconds)
     const expectedExpiresAt = Date.now() + 5 * 1000; // 5 seconds from the cacheSet call

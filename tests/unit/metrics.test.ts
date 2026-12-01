@@ -408,7 +408,7 @@ describe('Metrics Plugin Events', () => {
     await kernel.emit('query', {
       queryId: 'test-123',
       query: { name: 'example.com', type: 'A' }
-    } as never);
+    });
 
     const timers = kernel.getState('timers') as Map<string, unknown>;
     expect(timers.has('test-123')).toBe(true);
@@ -418,7 +418,7 @@ describe('Metrics Plugin Events', () => {
     await kernel.emit('parsed-response', {
       query: { name: 'example.com', type: 'A' },
       response: { answers: [1, 2, 3] }
-    } as never);
+    });
 
     const metrics = getMetrics(kernel, 'queries-total');
     expect(metrics.length).toBeGreaterThan(0);
@@ -429,7 +429,7 @@ describe('Metrics Plugin Events', () => {
     await kernel.emit('parsed-response', {
       query: { name: 'example.com', type: 'A' },
       response: { answers: [1, 2, 3, 4, 5] }
-    } as never);
+    });
 
     const metrics = getMetrics(kernel, 'answers-total');
     expect(metrics.length).toBeGreaterThan(0);
@@ -441,7 +441,7 @@ describe('Metrics Plugin Events', () => {
     const testError = new Error('Test error');
     testError.name = 'TestError';
 
-    await kernel.emit('error', testError as never);
+    await kernel.emit('error', testError);
 
     const metrics = getMetrics(kernel, 'errors-total');
     expect(metrics.length).toBeGreaterThan(0);
@@ -453,12 +453,12 @@ describe('Metrics Plugin Events', () => {
     await kernel.emit('query', {
       queryId: 'query-1',
       query: { name: 'example1.com', type: 'A' }
-    } as never);
+    });
 
     await kernel.emit('query', {
       queryId: 'query-2',
       query: { name: 'example2.com', type: 'AAAA' }
-    } as never);
+    });
 
     const timers = kernel.getState('timers') as Map<string, unknown>;
     expect(timers.size).toBe(2);
@@ -638,7 +638,7 @@ describe('Metrics onDestroy', () => {
     kernel.use(metricsPlugin);
 
     expect(() => {
-      metricsPlugin.onDestroy?.();
+      void metricsPlugin.onDestroy?.();
     }).not.toThrow();
   });
 
@@ -655,7 +655,7 @@ describe('Metrics onDestroy', () => {
 
     // onDestroy should be callable and do nothing
     if (metricsPlugin.onDestroy) {
-      metricsPlugin.onDestroy();
+      void metricsPlugin.onDestroy();
     }
 
     // Metrics should still be accessible through kernel
@@ -672,7 +672,7 @@ describe('Metrics parsed-response edge cases', () => {
     await kernel.emit('parsed-response', {
       query: { name: 'example.com', type: 'A' },
       response: {}
-    } as never);
+    });
 
     const metrics = getMetrics(kernel, 'queries-total');
     expect(metrics.length).toBeGreaterThan(0);
@@ -685,7 +685,7 @@ describe('Metrics parsed-response edge cases', () => {
     await kernel.emit('parsed-response', {
       query: { name: 'example.com', type: 'A' },
       response: { answers: [] }
-    } as never);
+    });
 
     const answersMetrics = getMetrics(kernel, 'answers-total');
     expect(answersMetrics.length).toBeGreaterThan(0);

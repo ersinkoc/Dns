@@ -12,7 +12,7 @@
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import net from 'node:net';
-import { createResolver, DnsResolver } from '../../src/core/resolver.js';
+import { createResolver, type DnsResolver } from '../../src/core/resolver.js';
 import { DnsError } from '../../src/errors.js';
 import { DnsErrorCode } from '../../src/types.js';
 import { metricsPlugin, getMetrics, addResolver, removeResolver, getResolvers } from '../../src/plugins/index.js';
@@ -25,6 +25,8 @@ import {
   type FakeDns,
   type FakeDoh,
   type Handler,
+  type Question,
+  type Reply,
 } from '../helpers/fake-dns-server.js';
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -61,7 +63,8 @@ async function rejection(p: Promise<unknown>): Promise<DnsError> {
   throw new Error('expected promise to reject');
 }
 
-const answersFor: Handler = (q) => {
+// Synchronous (a Handler may also return a Promise) so that tests can spread its reply
+const answersFor = (q: Question): Reply => {
   switch (q.type) {
     case T.A:
       return { answers: [{ type: T.A, ttl: 120, rdata: rd.a('192.0.2.1') }, { type: T.A, ttl: 60, rdata: rd.a('192.0.2.2') }] };
@@ -782,7 +785,7 @@ describe('resolver UDP socket failures', () => {
       socket.close = (() => {
         close();
         throw new Error('already closed');
-      }) as never;
+      });
       return socket;
     }) as never);
     const res = await resolverFor([s.server]).resolve('example.com', 'A');

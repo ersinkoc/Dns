@@ -7,7 +7,7 @@
  */
 
 import type { DnsPlugin } from '../../types.js';
-import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
+import type { DnsKernel, DnsKernelContext, PluginKernel } from '../../kernel.js';
 
 /**
  * Retry plugin state.
@@ -41,7 +41,7 @@ export const retryPlugin: DnsPlugin<RetryPluginState & DnsKernelContext> = {
   name: 'retry',
   version: '1.0.0',
 
-  install(kernel) {
+  install(kernel: DnsKernel<RetryPluginState>) {
     const options = kernel.context.options;
 
     // Initialize state
@@ -51,7 +51,8 @@ export const retryPlugin: DnsPlugin<RetryPluginState & DnsKernelContext> = {
     kernel.setState('currentRetry', 0);
 
     // Listen for error events to trigger retry
-    kernel.on('error', async (error: Error) => {
+    kernel.on('error', async (event) => {
+      const error = event as Error;
       const maxRetries = kernel.getState('maxRetries') as number;
       const currentRetry = kernel.getState('currentRetry') as number;
 

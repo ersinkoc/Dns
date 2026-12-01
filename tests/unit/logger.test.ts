@@ -476,7 +476,7 @@ describe('Logger onDestroy', () => {
     kernel.use(loggerPlugin);
 
     expect(() => {
-      loggerPlugin.onDestroy?.();
+      void loggerPlugin.onDestroy?.();
     }).not.toThrow();
   });
 
@@ -486,7 +486,7 @@ describe('Logger onDestroy', () => {
 
     // onDestroy should be callable and do nothing
     if (loggerPlugin.onDestroy) {
-      loggerPlugin.onDestroy();
+      void loggerPlugin.onDestroy();
     }
 
     // Logs should still be accessible through kernel

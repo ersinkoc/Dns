@@ -180,7 +180,7 @@ describe('clearParsedResponses', () => {
 
 describe('record parser events', () => {
   let kernel: DnsKernel;
-  let parsedResponseData: unknown | undefined;
+  let parsedResponseData: unknown;
 
   beforeEach(() => {
     kernel = new DnsKernel({});
@@ -209,7 +209,7 @@ describe('record parser events', () => {
   it('should ignore query events without queryId', async () => {
     await kernel.emit('query', {
       query: { name: 'example.com', type: 'A' },
-    } as never);
+    });
 
     const queries = kernel.getState('queries') as Map<number, unknown>;
     expect(queries.size).toBe(0);
@@ -218,7 +218,7 @@ describe('record parser events', () => {
   it('should ignore query events without query', async () => {
     await kernel.emit('query', {
       queryId: 123,
-    } as never);
+    });
 
     const queries = kernel.getState('queries') as Map<number, unknown>;
     expect(queries.size).toBe(0);
@@ -230,7 +230,7 @@ describe('record parser events', () => {
     await kernel.emit('response', {
       queryId: 123,
       buffer: Buffer.from([0x00, 0x00]), // Too short
-    } as never);
+    });
 
     // Should not crash, just return
     expect(parsedResponseData).toBeUndefined();
@@ -239,7 +239,7 @@ describe('record parser events', () => {
   it('should ignore response events without queryId', async () => {
     await kernel.emit('response', {
       buffer: Buffer.from([]),
-    } as never);
+    });
 
     expect(parsedResponseData).toBeUndefined();
   });
@@ -252,7 +252,7 @@ describe('record parser events', () => {
 
     await kernel.emit('response', {
       queryId: 123,
-    } as never);
+    });
 
     expect(parsedResponseData).toBeUndefined();
   });
@@ -267,7 +267,7 @@ describe('record parser events', () => {
     await kernel.emit('response', {
       queryId: 123,
       buffer: Buffer.from([0x00, 0x00]), // Too short to be valid
-    } as never);
+    });
 
     // Should emit error event instead of parsed-response
     expect(parsedResponseData).toBeUndefined();
@@ -377,7 +377,7 @@ describe('record parser query lifecycle', () => {
     await kernel.emit('response', {
       queryId: 123,
       buffer: Buffer.from([0x00, 0x00]), // Too short to be valid
-    } as never);
+    });
 
     // Query is forgotten after its response, even when parsing fails
     queries = kernel.getState('queries') as Map<number, unknown>;
@@ -419,7 +419,7 @@ describe('record parser query lifecycle', () => {
     await kernel.emit('response', {
       queryId: 123,
       buffer: validResponse,
-    } as never);
+    });
 
     // Query should be cleaned up after successful parse
     queries = kernel.getState('queries') as Map<number, unknown>;
@@ -450,7 +450,7 @@ describe('record parser query lifecycle', () => {
 
 describe('record parser error handling', () => {
   let kernel: DnsKernel;
-  let errorData: unknown | undefined;
+  let errorData: unknown;
 
   beforeEach(() => {
     kernel = new DnsKernel({});
@@ -486,7 +486,7 @@ describe('record parser error handling', () => {
     await kernel.emit('response', {
       queryId: 123,
       buffer: nxdomainResponse,
-    } as never);
+    });
 
     expect(errorData).toBeDefined();
     expect((errorData as { code: string }).code).toBe('NXDOMAIN');
@@ -518,7 +518,7 @@ describe('record parser error handling', () => {
     await kernel.emit('response', {
       queryId: 123,
       buffer: servfailResponse,
-    } as never);
+    });
 
     expect(errorData).toBeDefined();
     expect((errorData as { code: string }).code).toBe('SERVFAIL');
@@ -549,7 +549,7 @@ describe('record parser error handling', () => {
     await kernel.emit('response', {
       queryId: 123,
       buffer: nxdomainResponse,
-    } as never);
+    });
 
     // Query is forgotten after NXDOMAIN (no unbounded growth)
     const queries = kernel.getState('queries') as Map<number, unknown>;
@@ -580,7 +580,7 @@ describe('record parser error handling', () => {
     await kernel.emit('response', {
       queryId: 123,
       buffer: servfailResponse,
-    } as never);
+    });
 
     // Query is forgotten after SERVFAIL (no unbounded growth)
     const queries = kernel.getState('queries') as Map<number, unknown>;
@@ -590,7 +590,7 @@ describe('record parser error handling', () => {
 
 describe('record parser SRV sorting', () => {
   let kernel: DnsKernel;
-  let parsedResponseData: unknown | undefined;
+  let parsedResponseData: unknown;
 
   beforeEach(() => {
     kernel = new DnsKernel({});
@@ -653,7 +653,7 @@ describe('record parser SRV sorting', () => {
     await kernel.emit('response', {
       queryId: 123,
       buffer: srvResponse,
-    } as never);
+    });
 
     expect(parsedResponseData).toBeDefined();
     const records = (parsedResponseData as { records: unknown[] }).records;
@@ -702,7 +702,7 @@ describe('record parser SRV sorting', () => {
     await kernel.emit('response', {
       queryId: 123,
       buffer: srvResponse,
-    } as never);
+    });
 
     expect(parsedResponseData).toBeDefined();
   });
@@ -738,7 +738,7 @@ describe('record parser SRV sorting', () => {
     await kernel.emit('response', {
       queryId: 123,
       buffer: aResponse,
-    } as never);
+    });
 
     expect(parsedResponseData).toBeDefined();
     const records = (parsedResponseData as { records: string[] }).records;

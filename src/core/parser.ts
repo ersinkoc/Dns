@@ -9,7 +9,7 @@
 import type { RecordType, RecordTypeMap, MxRecord, SrvRecord, SoaRecord, CaaRecord } from '../types.js';
 import { DnsError } from '../errors.js';
 import { DnsErrorCode } from '../types.js';
-import { decodeName, getRecordTypeName } from './wire.js';
+import { decodeName, getRecordTypeName, type decodeResponse } from './wire.js';
 import { bufferToIPv4, bufferToIPv6 } from '../utils/ip.js';
 import { ascii, offsetOf, readU16, readU32, utf8 } from '../utils/bytes.js';
 
@@ -262,27 +262,27 @@ export function parseRecord(
 
   switch (record.type) {
     case 1: // A
-      return parseARecord(record.rdata) as RecordTypeMap['A'];
+      return parseARecord(record.rdata);
     case 28: // AAAA
-      return parseAAAARecord(record.rdata) as RecordTypeMap['AAAA'];
+      return parseAAAARecord(record.rdata);
     case 5: // CNAME
-      return parseCNAMERecord(buffer, record.rdata) as RecordTypeMap['CNAME'];
+      return parseCNAMERecord(buffer, record.rdata);
     case 2: // NS
-      return parseNSRecord(buffer, record.rdata) as RecordTypeMap['NS'];
+      return parseNSRecord(buffer, record.rdata);
     case 12: // PTR
-      return parsePTRRecord(buffer, record.rdata) as RecordTypeMap['PTR'];
+      return parsePTRRecord(buffer, record.rdata);
     case 15: // MX
-      return parseMXRecord(buffer, record.rdata) as RecordTypeMap['MX'];
+      return parseMXRecord(buffer, record.rdata);
     case 33: // SRV
-      return parseSRVRecord(buffer, record.rdata) as RecordTypeMap['SRV'];
+      return parseSRVRecord(buffer, record.rdata);
     case 6: // SOA
-      return parseSOARecord(buffer, record.rdata) as RecordTypeMap['SOA'];
+      return parseSOARecord(buffer, record.rdata);
     case 16: // TXT
       // A TXT record may consist of several <character-string>s (e.g. long
       // SPF/DKIM values); they form one logical value (RFC 7208 section 3.3).
-      return parseTXTRecord(record.rdata).join('') as RecordTypeMap['TXT'];
+      return parseTXTRecord(record.rdata).join('');
     case 257: // CAA
-      return parseCAARecord(record.rdata) as RecordTypeMap['CAA'];
+      return parseCAARecord(record.rdata);
     default:
       throw new DnsError(
         DnsErrorCode.UNKNOWN,
@@ -309,7 +309,7 @@ export function parseRecord(
  */
 export function parseRecords<T extends RecordType>(
   buffer: Buffer,
-  response: ReturnType<typeof import('./wire.js').decodeResponse>,
+  response: ReturnType<typeof decodeResponse>,
   type: T,
 ): RecordTypeMap[T][] {
   const typeValue = {
@@ -349,7 +349,7 @@ export function parseRecords<T extends RecordType>(
  * ```
  */
 export function getMinTtl(
-  response: ReturnType<typeof import('./wire.js').decodeResponse>,
+  response: ReturnType<typeof decodeResponse>,
 ): number {
   let minTtl = Number.MAX_SAFE_INTEGER;
 
@@ -376,7 +376,7 @@ export function getMinTtl(
  * ```
  */
 export function isNXDOMAIN(
-  response: ReturnType<typeof import('./wire.js').decodeResponse>,
+  response: ReturnType<typeof decodeResponse>,
 ): boolean {
   // RCODE is in the lower 4 bits of byte 3 (flags)
   const rcode = response.flags & 0x0f;
@@ -397,7 +397,7 @@ export function isNXDOMAIN(
  * ```
  */
 export function isSERVFAIL(
-  response: ReturnType<typeof import('./wire.js').decodeResponse>,
+  response: ReturnType<typeof decodeResponse>,
 ): boolean {
   const rcode = response.flags & 0x0f;
   return rcode === 2; // 2 = SERVFAIL

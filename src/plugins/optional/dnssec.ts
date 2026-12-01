@@ -7,8 +7,8 @@
  * @module
  */
 
-import type { DnsPlugin, DnssecOptions } from '../../types.js';
-import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
+import type { DnsPlugin, KernelEvent } from '../../types.js';
+import type { DnsKernel, DnsKernelContext, PluginKernel } from '../../kernel.js';
 
 /**
  * DNSSEC validation result.
@@ -73,8 +73,8 @@ export const dnssecPlugin: DnsPlugin<DnssecPluginState & DnsKernelContext> = {
   name: 'dnssec',
   version: '1.0.0',
 
-  install(kernel) {
-    const options = kernel.context.options.dnssec as DnssecOptions | boolean | undefined;
+  install(kernel: DnsKernel<DnssecPluginState>) {
+    const options = kernel.context.options.dnssec;
 
     if (!options || (typeof options === 'object' && !options.enabled)) {
       return; // DNSSEC disabled
@@ -82,7 +82,7 @@ export const dnssecPlugin: DnsPlugin<DnssecPluginState & DnsKernelContext> = {
 
     const opts =
       typeof options === 'boolean'
-        ? { enabled: true, requireValid: true, trustAnchors: 'auto' }
+        ? { enabled: true, requireValid: true, trustAnchors: 'auto' as const }
         : { enabled: true, requireValid: options.requireValid ?? true, trustAnchors: options.trustAnchors ?? 'auto' };
 
     // Initialize state
@@ -94,7 +94,10 @@ export const dnssecPlugin: DnsPlugin<DnssecPluginState & DnsKernelContext> = {
     );
 
     // Listen for parsed response events
-    kernel.on('parsed-response', async (data: { query: { name: string }; response: { flags: number } }) => {
+    // `dnssec-validated` is emitted by this plugin only and is not one of the
+    // KernelEvent names, so it is cast where it is emitted.
+    kernel.on('parsed-response', async (event) => {
+      const data = event as { query: { name: string }; response: { flags: number } };
       const enabled = kernel.getState('enabled') as boolean;
       if (!enabled) return;
 
@@ -103,13 +106,13 @@ export const dnssecPlugin: DnsPlugin<DnssecPluginState & DnsKernelContext> = {
 
       if (adFlag) {
         // Response is DNSSEC validated
-        await kernel.emit('dnssec-validated', {
+        await kernel.emit('dnssec-validated' as KernelEvent, {
           domain: data.query.name,
           result: { secure: true, reason: 'ad-flag-set' },
         });
       } else {
         // Response not validated
-        await kernel.emit('dnssec-validated', {
+        await kernel.emit('dnssec-validated' as KernelEvent, {
           domain: data.query.name,
           result: { secure: false, reason: 'ad-flag-not-set' },
         });
@@ -140,6 +143,7 @@ export const dnssecPlugin: DnsPlugin<DnssecPluginState & DnsKernelContext> = {
  * console.log(result); // { secure: false, reason: 'validation-not-implemented' }
  * ```
  */
+// eslint-disable-next-line @typescript-eslint/require-await -- public API returns a Promise; errors must reach callers as rejections
 export async function validateDnssec(
   kernel: PluginKernel,
   _domain: string,

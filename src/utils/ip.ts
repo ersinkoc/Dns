@@ -194,7 +194,7 @@ export function expandIPv6(ip: string): string {
     const right = parts[1]!.split(':').filter(Boolean);
     const missing = 8 - left.length - right.length;
 
-    const expanded = [...left, ...Array(missing).fill('0000'), ...right];
+    const expanded = [...left, ...Array<string>(missing).fill('0000'), ...right];
     return expanded.map((part) => part.padStart(4, '0')).join(':');
   }
 

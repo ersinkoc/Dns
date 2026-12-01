@@ -7,7 +7,7 @@
  */
 
 import type { DnsPlugin } from '../../types.js';
-import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
+import type { DnsKernel, DnsKernelContext, PluginKernel } from '../../kernel.js';
 
 /**
  * Metric data point.
@@ -63,14 +63,15 @@ export const metricsPlugin: DnsPlugin<MetricsPluginState & DnsKernelContext> = {
   name: 'metrics',
   version: '1.0.0',
 
-  install(kernel) {
+  install(kernel: DnsKernel<MetricsPluginState>) {
     // Initialize state
     kernel.setState('metrics', new Map());
     kernel.setState('maxMetrics', 10000);
     kernel.setState('timers', new Map());
 
     // Listen for query events to start timing
-    kernel.on('query', async (data: { queryId: string | number; query: { name: string; type: string } }) => {
+    kernel.on('query', (event) => {
+      const data = event as { queryId: string | number; query: { name: string; type: string } };
       const timers = kernel.getState('timers') as Map<string, { start: number; query: { name: string; type: string } }>;
       timers.set(String(data.queryId), {
         start: Date.now(),
@@ -79,13 +80,15 @@ export const metricsPlugin: DnsPlugin<MetricsPluginState & DnsKernelContext> = {
     });
 
     // A response arrived: record its duration ('query-duration') and drop the timer
-    kernel.on('response', async (data: { queryId: string | number }) => {
+    kernel.on('response', (event) => {
+      const data = event as { queryId: string | number };
       stopTimer(kernel, String(data.queryId));
     });
 
     // The query finished on any path (answer, error, timeout, abort): drop
     // the timer if no response stopped it, so the map does not grow unbounded
-    kernel.on('query-end', async (data: { queryId: string | number }) => {
+    kernel.on('query-end', (event) => {
+      const data = event as { queryId: string | number };
       const timers = kernel.getState('timers') as Map<string, unknown>;
       timers.delete(String(data.queryId));
     });
@@ -93,7 +96,8 @@ export const metricsPlugin: DnsPlugin<MetricsPluginState & DnsKernelContext> = {
     // Listen for parsed response events to record counts
     kernel.on(
       'parsed-response',
-      async (data: { query: { name: string; type: string }; response: { answers: unknown[] } }) => {
+      (event) => {
+        const data = event as { query: { name: string; type: string }; response: { answers: unknown[] } };
         // Record query count
         recordMetric(kernel, {
           name: 'queries-total',
@@ -113,7 +117,8 @@ export const metricsPlugin: DnsPlugin<MetricsPluginState & DnsKernelContext> = {
     );
 
     // Listen for error events to record errors
-    kernel.on('error', async (error: Error) => {
+    kernel.on('error', (event) => {
+      const error = event as Error;
       recordMetric(kernel, {
         name: 'errors-total',
         value: 1,

@@ -87,14 +87,17 @@
     "node": ">=18"
   },
   "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
+    "@eslint/js": "^10.0.0",
     "@types/node": "^20.0.0",
-    "@typescript-eslint/eslint-plugin": "^8.74.0",
-    "@typescript-eslint/parser": "^8.74.0",
     "@vitest/coverage-v8": "^4.1.12",
-    "eslint": "^9.0.0",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
     "prettier": "^3.0.0",
-    "tsup": "^8.0.0",
-    "typescript": "^5.0.0",
+    "publint": "^0.3.25",
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
     "vitest": "^4.1.12"
   }
 }

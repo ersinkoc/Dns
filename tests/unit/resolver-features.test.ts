@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { createResolver, DnsResolver } from '../../src/core/resolver.js';
+import { createResolver, type DnsResolver } from '../../src/core/resolver.js';
 import { dns } from '../../src/index.js';
 import { DnsError, ValidationError } from '../../src/errors.js';
 import { DnsErrorCode } from '../../src/types.js';
@@ -532,7 +532,7 @@ describe('metrics plugin timers', () => {
     setTimeout(() => aborter.abort(), 5);
     const results = await Promise.all(calls);
 
-    const codes = new Set(results.filter((x) => x instanceof DnsError).map((x) => (x as DnsError).code));
+    const codes = new Set(results.filter((x) => x instanceof DnsError).map((x) => x.code));
     expect(codes).toEqual(new Set([DnsErrorCode.NXDOMAIN, DnsErrorCode.SERVFAIL, DnsErrorCode.TIMEOUT, DnsErrorCode.ABORTED]));
     await delay(0);
     expect(timers.size).toBe(0);

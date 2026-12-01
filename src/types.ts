@@ -47,7 +47,7 @@ export const RECORD_TYPE_VALUES: Record<RecordType, number> = {
  */
 export const RECORD_TYPE_NAMES: Record<number, RecordType> = Object.fromEntries(
   Object.entries(RECORD_TYPE_VALUES).map(([name, value]) => [value, name as RecordType]),
-) as Record<number, RecordType>;
+);
 
 /**
  * MX record structure.
@@ -578,6 +578,7 @@ export interface DnsPlugin<T = unknown> {
   /** Plugin dependencies (plugin names that must be registered first) */
   dependencies?: readonly string[];
   /** Install function called when plugin is registered */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- public type: plugins receive the kernel of any context type
   install: (kernel: any) => void | Promise<void>;
   /** Optional async initialization called after all plugins are registered */
   onInit?: () => void | Promise<void>;

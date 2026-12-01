@@ -38,7 +38,7 @@ export async function startFakeDns(handler: Handler, host = '127.0.0.1'): Promis
     const spoofer = dgram.createSocket(family);
     await new Promise<void>((resolve) => udp.bind(0, host, () => resolve()));
     await new Promise<void>((resolve) => spoofer.bind(0, host, () => resolve()));
-    const port = (udp.address() as AddressInfo).port;
+    const port = udp.address().port;
 
     const sockets = new Set<net.Socket>();
     const tcp = net.createServer((socket) => {

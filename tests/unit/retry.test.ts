@@ -404,7 +404,7 @@ describe('Retry onDestroy', () => {
     kernel.use(retryPlugin);
 
     expect(() => {
-      retryPlugin.onDestroy?.();
+      void retryPlugin.onDestroy?.();
     }).not.toThrow();
   });
 
@@ -414,7 +414,7 @@ describe('Retry onDestroy', () => {
 
     // onDestroy should be callable and do nothing
     if (retryPlugin.onDestroy) {
-      retryPlugin.onDestroy();
+      void retryPlugin.onDestroy();
     }
 
     // Retry state should still be accessible through kernel

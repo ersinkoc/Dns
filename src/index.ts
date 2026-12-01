@@ -64,7 +64,7 @@ export { DnsKernel, createKernel } from './kernel.js';
 export type { DnsKernelContext, PluginKernel } from './kernel.js';
 
 // Resolver
-import { createResolver as createDnsResolver, DnsResolver } from './core/resolver.js';
+import { createResolver as createDnsResolver, type DnsResolver } from './core/resolver.js';
 import type { RecordType, RecordTypeMap, QueryOptions, ResolverOptions } from './types.js';
 export { DnsResolver, createResolver } from './core/resolver.js';
 

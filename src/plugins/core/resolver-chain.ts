@@ -7,8 +7,7 @@
  */
 
 import type { DnsPlugin } from '../../types.js';
-import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
-import { DnsKernel } from '../../kernel.js';
+import type { DnsKernel, DnsKernelContext, PluginKernel } from '../../kernel.js';
 import { parseServerAddress } from '../../utils/ip.js';
 
 /**
@@ -100,11 +99,11 @@ export const resolverChainPlugin: DnsPlugin<ResolverState & DnsKernelContext> = 
 export function getNextResolver(
   kernel: PluginKernel,
 ): string {
-  const state = kernel.context.customState;
-  const servers = state.servers as string[];
+  const state = kernel.context.customState as ResolverState;
+  const servers = state.servers;
   const strategy = kernel.context.options.rotationStrategy ?? 'failover';
-  const failed = state.failed as Set<string>;
-  const health = state.health as Map<string, boolean>;
+  const failed = state.failed;
+  const health = state.health;
 
   // Filter out failed and unhealthy servers
   const availableServers = servers.filter(
@@ -123,7 +122,7 @@ export function getNextResolver(
 
   switch (strategy) {
     case 'round-robin': {
-      const currentIndex = (state.currentIndex as number) % availableServers.length;
+      const currentIndex = state.currentIndex % availableServers.length;
       state.currentIndex = currentIndex + 1;
       return availableServers[currentIndex]!;
     }
@@ -156,9 +155,9 @@ export function markResolverFailed(
   kernel: PluginKernel,
   server: string,
 ): void {
-  const state = kernel.context.customState;
-  const failed = state.failed as Set<string>;
-  const health = state.health as Map<string, boolean>;
+  const state = kernel.context.customState as ResolverState;
+  const failed = state.failed;
+  const health = state.health;
 
   failed.add(server);
   health.set(server, false);
@@ -175,14 +174,14 @@ export function markResolverFailed(
  * ```
  */
 export function resetFailedResolvers(kernel: PluginKernel): void {
-  const state = kernel.context.customState;
-  const failed = state.failed as Set<string>;
-  const health = state.health as Map<string, boolean>;
+  const state = kernel.context.customState as ResolverState;
+  const failed = state.failed;
+  const health = state.health;
 
   failed.clear();
 
   // Reset health for all servers
-  for (const server of state.servers as string[]) {
+  for (const server of state.servers) {
     health.set(server, true);
   }
 }
@@ -200,8 +199,8 @@ export function resetFailedResolvers(kernel: PluginKernel): void {
  * ```
  */
 export function getResolvers(kernel: PluginKernel): string[] {
-  const state = kernel.context.customState;
-  return Array.from(state.servers as string[]);
+  const state = kernel.context.customState as ResolverState;
+  return Array.from(state.servers);
 }
 
 /**
@@ -220,9 +219,9 @@ export function addResolver(kernel: PluginKernel, server: string): void {
     throw new Error(`Invalid DNS server: ${server}`);
   }
 
-  const state = kernel.context.customState;
-  const servers = state.servers as string[];
-  const health = state.health as Map<string, boolean>;
+  const state = kernel.context.customState as ResolverState;
+  const servers = state.servers;
+  const health = state.health;
 
   if (!servers.includes(server)) {
     servers.push(server);
@@ -246,19 +245,19 @@ export function removeResolver(
   kernel: PluginKernel,
   server: string,
 ): boolean {
-  const state = kernel.context.customState;
-  const servers = state.servers as string[];
-  const health = state.health as Map<string, boolean>;
+  const state = kernel.context.customState as ResolverState;
+  const servers = state.servers;
+  const health = state.health;
 
   const index = servers.indexOf(server);
   if (index === -1) return false;
 
   servers.splice(index, 1);
   health.delete(server);
-  (state.failed as Set<string>).delete(server);
+  state.failed.delete(server);
 
   // Reset index if needed
-  if ((state.currentIndex as number) >= servers.length) {
+  if (state.currentIndex >= servers.length) {
     state.currentIndex = 0;
   }
 
@@ -281,8 +280,8 @@ export function getResolverHealth(
   kernel: PluginKernel,
   server: string,
 ): boolean | undefined {
-  const state = kernel.context.customState;
-  const health = state.health as Map<string, boolean>;
+  const state = kernel.context.customState as ResolverState;
+  const health = state.health;
   return health.get(server);
 }
 
@@ -303,7 +302,7 @@ export function setResolverHealth(
   server: string,
   healthy: boolean,
 ): void {
-  const state = kernel.context.customState;
-  const health = state.health as Map<string, boolean>;
+  const state = kernel.context.customState as ResolverState;
+  const health = state.health;
   health.set(server, healthy);
 }

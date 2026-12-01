@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { DnsKernel, createKernel } from '../../src/kernel.js';
+import { type DnsKernel, createKernel } from '../../src/kernel.js';
 import type { KernelEvent } from '../../src/types.js';
 import { PluginError } from '../../src/errors.js';
 
@@ -284,7 +284,7 @@ describe('DnsKernel', () => {
         called = true;
       });
 
-      kernel.emit('query');
+      void kernel.emit('query');
       expect(called).toBe(true);
     });
 
@@ -294,7 +294,7 @@ describe('DnsKernel', () => {
         received = data;
       });
 
-      kernel.emit('query', { test: 'data' });
+      void kernel.emit('query', { test: 'data' });
       expect(received).toEqual({ test: 'data' });
     });
 
@@ -307,7 +307,7 @@ describe('DnsKernel', () => {
         count++;
       });
 
-      kernel.emit('query');
+      void kernel.emit('query');
       expect(count).toBe(2);
     });
 
@@ -318,7 +318,7 @@ describe('DnsKernel', () => {
       });
 
       unregister();
-      kernel.emit('query');
+      void kernel.emit('query');
       expect(called).toBe(false);
     });
   });

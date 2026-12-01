@@ -56,6 +56,7 @@ export interface DnsKernelContext {
  * getRetryCount(kernel); // 0
  * ```
  */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- any context type: plugin helpers accept every kernel (public type)
 export type PluginKernel = DnsKernel<any>;
 
 /**
@@ -165,7 +166,7 @@ export class DnsKernel<TContext = Record<string, unknown>> {
 
     // Install plugin
     try {
-      plugin.install(this as unknown as DnsKernel<C>);
+      void plugin.install(this);
     } catch (error) {
       this.context.plugins.delete(plugin.name);
       /* v8 ignore next 4 */
@@ -197,7 +198,7 @@ export class DnsKernel<TContext = Record<string, unknown>> {
     // Call onDestroy if present
     if (plugin.onDestroy) {
       try {
-        plugin.onDestroy();
+        void plugin.onDestroy();
       } catch (error) {
         // Log error but continue
         console.error(`Error destroying plugin ${name}:`, error);
@@ -250,7 +251,7 @@ export class DnsKernel<TContext = Record<string, unknown>> {
    * ```
    */
   get(name: string): DnsPlugin<TContext> | undefined {
-    return this.context.plugins.get(name) as DnsPlugin<TContext> | undefined;
+    return this.context.plugins.get(name);
   }
 
   /**
@@ -376,6 +377,7 @@ export class DnsKernel<TContext = Record<string, unknown>> {
       try {
         return Promise.resolve(listener(data as never));
       } catch (error) {
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- forwards what the listener threw; allSettled only collects it
         return Promise.reject(error);
       }
     });
@@ -439,7 +441,7 @@ export class DnsKernel<TContext = Record<string, unknown>> {
    * ```
    */
   setState<K extends keyof TContext>(key: K, value: TContext[K]): void {
-    (this.context.customState as TContext)[key] = value;
+    this.context.customState[key] = value;
   }
 
   /**
@@ -470,7 +472,7 @@ export class DnsKernel<TContext = Record<string, unknown>> {
     this.context.plugins.clear();
     this.context.initialized.clear();
     this.context.listeners.clear();
-    (this.context.customState as TContext) = {} as TContext;
+    this.context.customState = {} as TContext;
   }
 }
 

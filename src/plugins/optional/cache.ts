@@ -7,7 +7,7 @@
  */
 
 import type { DnsPlugin, CacheOptions, QueryOptions } from '../../types.js';
-import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
+import type { DnsKernel, DnsKernelContext, PluginKernel } from '../../kernel.js';
 
 /**
  * Cache entry.
@@ -49,6 +49,9 @@ interface CachePluginState {
   };
 }
 
+/** A kernel with the cache plugin state. */
+type CacheKernel = DnsKernel<CachePluginState>;
+
 /**
  * Default cache options.
  *
@@ -78,8 +81,8 @@ export const cachePlugin: DnsPlugin<CachePluginState & DnsKernelContext> = {
   name: 'cache',
   version: '1.0.0',
 
-  install(kernel) {
-    const options = kernel.context.options.cache as CacheOptions | boolean | undefined;
+  install(kernel: CacheKernel) {
+    const options = kernel.context.options.cache;
 
     if (!options || (typeof options === 'object' && !options.enabled)) {
       return; // Cache disabled
@@ -97,8 +100,8 @@ export const cachePlugin: DnsPlugin<CachePluginState & DnsKernelContext> = {
     kernel.setState('stats', { hits: 0, misses: 0, evictions: 0 });
 
     // Listen for query events to check cache
-    kernel.on('query', async (data: { query: { name: string; type: string; options?: QueryOptions } }) => {
-      const { query } = data;
+    kernel.on('query', async (event) => {
+      const { query } = event as { query: { name: string; type: string; options?: QueryOptions } };
 
       // Skip cache if requested
       if (query.options?.noCache) {
@@ -143,7 +146,8 @@ export const cachePlugin: DnsPlugin<CachePluginState & DnsKernelContext> = {
     // Listen for parsed response events to cache results
     kernel.on(
       'parsed-response',
-      async (data: { query: { name: string; type: string }; records: unknown[]; ttl: number }) => {
+      (event) => {
+        const data = event as { query: { name: string; type: string }; records: unknown[]; ttl: number };
         const cache = kernel.getState('cache');
         /* v8 ignore next */
         if (!cache) return;
@@ -221,12 +225,12 @@ export function cacheGet<T = unknown>(
   kernel: PluginKernel,
   key: string,
 ): T | undefined {
-  const cache = kernel.getState('cache');
+  const cache = (kernel as CacheKernel).getState('cache');
   /* v8 ignore next */
   if (!cache) return undefined;
 
-  const stats = kernel.getState('stats') as CachePluginState['stats'] | undefined;
-  const accessOrder = kernel.getState('accessOrder') as string[] | undefined;
+  const stats = (kernel as CacheKernel).getState('stats');
+  const accessOrder = (kernel as CacheKernel).getState('accessOrder');
   const index = accessOrder ? accessOrder.indexOf(key) : -1;
   if (index > -1) accessOrder!.splice(index, 1);
 
@@ -265,11 +269,11 @@ export function cacheSet(
   value: unknown,
   ttl: number,
 ): void {
-  const cache = kernel.getState('cache');
+  const cache = (kernel as CacheKernel).getState('cache');
   /* v8 ignore next */
   if (!cache) return;
 
-  const maxTtl = kernel.getState('maxTtl') as number;
+  const maxTtl = (kernel as CacheKernel).getState('maxTtl') as number;
   const entry: CacheEntry = {
     value,
     createdAt: Date.now(),
@@ -279,7 +283,7 @@ export function cacheSet(
   cache.set(key, entry);
 
   // Update access order
-  const accessOrder = kernel.getState('accessOrder') as string[];
+  const accessOrder = (kernel as CacheKernel).getState('accessOrder') as string[];
   const index = accessOrder.indexOf(key);
   if (index > -1) {
     accessOrder.splice(index, 1);
@@ -303,14 +307,14 @@ export function cacheDelete(
   kernel: PluginKernel,
   key: string,
 ): boolean {
-  const cache = kernel.getState('cache');
+  const cache = (kernel as CacheKernel).getState('cache');
   /* v8 ignore next */
   if (!cache) return false;
 
   const deleted = cache.delete(key);
 
   // Update access order
-  const accessOrder = kernel.getState('accessOrder') as string[];
+  const accessOrder = (kernel as CacheKernel).getState('accessOrder') as string[];
   const index = accessOrder.indexOf(key);
   if (index > -1) {
     accessOrder.splice(index, 1);
@@ -330,12 +334,12 @@ export function cacheDelete(
  * ```
  */
 export function cacheClear(kernel: PluginKernel): void {
-  const cache = kernel.getState('cache');
+  const cache = (kernel as CacheKernel).getState('cache');
   /* v8 ignore next */
   if (!cache) return;
 
   cache.clear();
-  kernel.setState('accessOrder', []);
+  (kernel as CacheKernel).setState('accessOrder', []);
 }
 
 /**
@@ -356,8 +360,8 @@ export function cacheGetStats(kernel: PluginKernel): {
   evictions: number;
   size: number;
 } {
-  const cache = kernel.getState('cache');
-  const stats = kernel.getState('stats');
+  const cache = (kernel as CacheKernel).getState('cache');
+  const stats = (kernel as CacheKernel).getState('stats');
 
   return {
     hits: stats?.hits ?? 0,
@@ -380,7 +384,7 @@ export function cacheGetStats(kernel: PluginKernel): {
  * ```
  */
 export function cacheClean(kernel: PluginKernel): number {
-  const cache = kernel.getState('cache');
+  const cache = (kernel as CacheKernel).getState('cache');
   if (!cache) return 0;
 
   const now = Date.now();
@@ -392,7 +396,7 @@ export function cacheClean(kernel: PluginKernel): number {
       cleaned++;
 
       // Update access order
-      const accessOrder = kernel.getState('accessOrder') as string[];
+      const accessOrder = (kernel as CacheKernel).getState('accessOrder') as string[];
       const index = accessOrder.indexOf(key);
       if (index > -1) {
         accessOrder.splice(index, 1);

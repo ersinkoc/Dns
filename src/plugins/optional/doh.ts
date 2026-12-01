@@ -7,7 +7,7 @@
  */
 
 import type { DnsPlugin, QueryOptions } from '../../types.js';
-import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
+import type { DnsKernel, DnsKernelContext, PluginKernel } from '../../kernel.js';
 import { asBuffer, base64Url } from '../../utils/bytes.js';
 
 /**
@@ -52,7 +52,7 @@ export const dohPlugin: DnsPlugin<DohPluginState & DnsKernelContext> = {
   name: 'doh',
   version: '1.0.0',
 
-  install(kernel) {
+  install(kernel: DnsKernel<DohPluginState>) {
     const options = kernel.context.options;
 
     // Determine DoH server
@@ -126,7 +126,7 @@ export async function dohQuery(
     return buffer;
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error(`DoH request timed out after ${timeout}ms`);
+      throw new Error(`DoH request timed out after ${timeout}ms`, { cause: error });
     }
     throw error;
     /* v8 ignore next 2 */
@@ -180,7 +180,7 @@ export async function dohQueryGet(
     return buffer;
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error(`DoH request timed out after ${timeout}ms`);
+      throw new Error(`DoH request timed out after ${timeout}ms`, { cause: error });
     }
     throw error;
     /* v8 ignore next 2 */

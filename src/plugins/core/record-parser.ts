@@ -7,9 +7,8 @@
  */
 
 import type { DnsPlugin } from '../../types.js';
-import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
+import type { DnsKernel, DnsKernelContext, PluginKernel } from '../../kernel.js';
 import type { DnsQuery } from '../../types.js';
-import { DnsKernel } from '../../kernel.js';
 import { parseRecords, isNXDOMAIN, isSERVFAIL, getMinTtl, sortSRVRecords } from '../../core/parser.js';
 import { decodeResponse } from '../../core/wire.js';
 import { DnsError } from '../../errors.js';
@@ -61,7 +60,7 @@ export const recordParserPlugin: DnsPlugin<ParserState & DnsKernelContext> = {
     kernel.setState('queries', new Map());
 
     // Listen for query events to track query IDs
-    kernel.on('query', async (data: unknown) => {
+    kernel.on('query', (data: unknown) => {
       const state = kernel.getState('queries') as Map<number, DnsQuery> | undefined;
       if (state && data && typeof data === 'object' && 'queryId' in data && 'query' in data) {
         state.set((data as { queryId: number }).queryId, (data as { query: DnsQuery }).query);
@@ -110,7 +109,7 @@ export const recordParserPlugin: DnsPlugin<ParserState & DnsKernelContext> = {
 
         // Sort SRV records if requested
         if (query.type === 'SRV' && query.options?.sortSrv) {
-          records = sortSRVRecords(records as Parameters<typeof sortSRVRecords>[0]) as typeof records;
+          records = sortSRVRecords(records as Parameters<typeof sortSRVRecords>[0]);
         }
 
         // Emit parsed response
@@ -119,7 +118,7 @@ export const recordParserPlugin: DnsPlugin<ParserState & DnsKernelContext> = {
           records,
           ttl,
           response,
-        } as never);
+        });
       } catch (error) {
         if (reportErrors) await kernel.emit('error', error);
       }
@@ -147,9 +146,9 @@ export function getParsedResponse(
   kernel: PluginKernel,
   key: string,
 ): ParsedResponse | undefined {
-  const state = kernel.getState('responses');
+  const state = (kernel as DnsKernel<ParserState>).getState('responses');
   if (!state) return undefined;
-  return state.get(key) as ParsedResponse | undefined;
+  return state.get(key);
 }
 
 /**
@@ -169,10 +168,10 @@ export function setParsedResponse(
   key: string,
   response: ParsedResponse,
 ): void {
-  let state = kernel.getState('responses');
+  let state = (kernel as DnsKernel<ParserState>).getState('responses');
   if (!state) {
     state = new Map();
-    kernel.setState('responses', state);
+    (kernel as DnsKernel<ParserState>).setState('responses', state);
   }
   state.set(key, response);
 }

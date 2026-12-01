@@ -298,7 +298,7 @@ describe('DNSSEC State Management', () => {
 
 describe('DNSSEC Validation Events', () => {
   let kernel: DnsKernel;
-  let validatedData: unknown | undefined;
+  let validatedData: unknown;
 
   beforeEach(() => {
     kernel = new DnsKernel({ dnssec: true });
@@ -315,7 +315,7 @@ describe('DNSSEC Validation Events', () => {
     await kernel.emit('parsed-response', {
       query: { name: 'example.com' },
       response: { flags: 0x8120 }, // QR=1, AD=1
-    } as never);
+    });
 
     expect(validatedData).toBeDefined();
     expect((validatedData as { result: { secure: boolean } }).result.secure).toBe(true);
@@ -326,7 +326,7 @@ describe('DNSSEC Validation Events', () => {
     await kernel.emit('parsed-response', {
       query: { name: 'example.com' },
       response: { flags: 0x8100 }, // QR=1, AD=0
-    } as never);
+    });
 
     expect(validatedData).toBeDefined();
     expect((validatedData as { result: { secure: boolean } }).result.secure).toBe(false);
@@ -340,7 +340,7 @@ describe('DNSSEC Validation Events', () => {
     await kernel.emit('parsed-response', {
       query: { name: 'example.com' },
       response: { flags: 0x8120 },
-    } as never);
+    });
 
     expect(validatedData).toBeUndefined();
   });
@@ -349,12 +349,12 @@ describe('DNSSEC Validation Events', () => {
     await kernel.emit('parsed-response', {
       query: { name: 'secure.com' },
       response: { flags: 0x8120 },
-    } as never);
+    });
 
     await kernel.emit('parsed-response', {
       query: { name: 'insecure.com' },
       response: { flags: 0x8100 },
-    } as never);
+    });
 
     // Last event should be for insecure.com
     expect((validatedData as { domain: string }).domain).toBe('insecure.com');
@@ -365,7 +365,7 @@ describe('DNSSEC Validation Events', () => {
     await kernel.emit('parsed-response', {
       query: { name: 'test.example.com' },
       response: { flags: 0x8120 },
-    } as never);
+    });
 
     expect((validatedData as { domain: string }).domain).toBe('test.example.com');
   });

@@ -10,6 +10,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import type * as nodeCrypto from 'node:crypto';
 
 // (vi.mock factories are hoisted, so they cannot share a helper)
 vi.mock('node:dgram', () => {
@@ -64,7 +65,7 @@ let doh: FakeDoh;
 beforeEach(async () => {
   // Browsers have Web Crypto as a global; Node 18 only through node:crypto
   if (!(globalThis as { crypto?: unknown }).crypto) {
-    vi.stubGlobal('crypto', (await vi.importActual<typeof import('node:crypto')>('node:crypto')).webcrypto);
+    vi.stubGlobal('crypto', (await vi.importActual<typeof nodeCrypto>('node:crypto')).webcrypto);
   }
   doh = await startFakeDoh(answers, {});
   // Node's own fetch (undici) needs the global Buffer; a browser's does not

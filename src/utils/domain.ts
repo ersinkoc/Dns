@@ -207,6 +207,7 @@ export function sameRootDomain(domain1: string, domain2: string): boolean {
  */
 export function toPunycode(domain: string): string {
   // Check if domain contains non-ASCII characters
+  // eslint-disable-next-line no-control-regex -- \x00-\x7F is the ASCII range; the test matches any non-ASCII character
   const hasUnicode = /[^\x00-\x7F]/.test(domain);
 
   if (!hasUnicode) {

@@ -194,8 +194,8 @@ describe('parseMXRecord', () => {
     ]);
 
     const mx = parseMXRecord(buffer, rdata);
-    expect((mx as MxRecord).priority).toBe(10);
-    expect((mx as MxRecord).exchange).toBe('mail.example.com');
+    expect(mx.priority).toBe(10);
+    expect(mx.exchange).toBe('mail.example.com');
   });
 
   it('should parse MX record with different priorities', () => {
@@ -210,8 +210,8 @@ describe('parseMXRecord', () => {
     ]);
 
     const mx = parseMXRecord(buffer, rdata);
-    expect((mx as MxRecord).priority).toBe(5);
-    expect((mx as MxRecord).exchange).toBe('mx1');
+    expect(mx.priority).toBe(5);
+    expect(mx.exchange).toBe('mx1');
   });
 
   it('should parse MX with priority 65535', () => {
@@ -225,7 +225,7 @@ describe('parseMXRecord', () => {
     ]);
 
     const mx = parseMXRecord(buffer, rdata);
-    expect((mx as MxRecord).priority).toBe(65535);
+    expect(mx.priority).toBe(65535);
   });
 });
 
@@ -249,10 +249,10 @@ describe('parseSRVRecord', () => {
     ]);
 
     const srv = parseSRVRecord(buffer, rdata);
-    expect((srv as SrvRecord).priority).toBe(10);
-    expect((srv as SrvRecord).weight).toBe(5);
-    expect((srv as SrvRecord).port).toBe(5060);
-    expect((srv as SrvRecord).target).toBe('test.example.com');
+    expect(srv.priority).toBe(10);
+    expect(srv.weight).toBe(5);
+    expect(srv.port).toBe(5060);
+    expect(srv.target).toBe('test.example.com');
   });
 
   it('should parse SRV with zero values', () => {
@@ -268,9 +268,9 @@ describe('parseSRVRecord', () => {
     ]);
 
     const srv = parseSRVRecord(buffer, rdata);
-    expect((srv as SrvRecord).priority).toBe(0);
-    expect((srv as SrvRecord).weight).toBe(0);
-    expect((srv as SrvRecord).port).toBe(0);
+    expect(srv.priority).toBe(0);
+    expect(srv.weight).toBe(0);
+    expect(srv.port).toBe(0);
   });
 
   it('should parse SRV with maximum values', () => {
@@ -286,9 +286,9 @@ describe('parseSRVRecord', () => {
     ]);
 
     const srv = parseSRVRecord(buffer, rdata);
-    expect((srv as SrvRecord).priority).toBe(65535);
-    expect((srv as SrvRecord).weight).toBe(65535);
-    expect((srv as SrvRecord).port).toBe(65535);
+    expect(srv.priority).toBe(65535);
+    expect(srv.weight).toBe(65535);
+    expect(srv.port).toBe(65535);
   });
 });
 
@@ -315,13 +315,13 @@ describe('parseSOARecord', () => {
     const rdata = buffer.subarray(4);
     const soa = parseSOARecord(buffer, rdata);
 
-    expect((soa as SoaRecord).nsname).toBe('ns1.example.com');
-    expect((soa as SoaRecord).hostmaster).toBe('hostmaster.example.com');
-    expect((soa as SoaRecord).serial).toBe(1);
-    expect((soa as SoaRecord).refresh).toBe(7812);
-    expect((soa as SoaRecord).retry).toBe(4000);
-    expect((soa as SoaRecord).expire).toBe(78720);
-    expect((soa as SoaRecord).minttl).toBe(3600);
+    expect(soa.nsname).toBe('ns1.example.com');
+    expect(soa.hostmaster).toBe('hostmaster.example.com');
+    expect(soa.serial).toBe(1);
+    expect(soa.refresh).toBe(7812);
+    expect(soa.retry).toBe(4000);
+    expect(soa.expire).toBe(78720);
+    expect(soa.minttl).toBe(3600);
   });
 
   it('should parse SOA with all zeros', () => {
@@ -339,11 +339,11 @@ describe('parseSOARecord', () => {
     const rdata = buffer.subarray(4);
     const soa = parseSOARecord(buffer, rdata);
 
-    expect((soa as SoaRecord).serial).toBe(0);
-    expect((soa as SoaRecord).refresh).toBe(0);
-    expect((soa as SoaRecord).retry).toBe(0);
-    expect((soa as SoaRecord).expire).toBe(0);
-    expect((soa as SoaRecord).minttl).toBe(0);
+    expect(soa.serial).toBe(0);
+    expect(soa.refresh).toBe(0);
+    expect(soa.retry).toBe(0);
+    expect(soa.expire).toBe(0);
+    expect(soa.minttl).toBe(0);
   });
 
   it('should parse SOA with maximum values', () => {
@@ -361,11 +361,11 @@ describe('parseSOARecord', () => {
     const rdata = buffer.subarray(4);
     const soa = parseSOARecord(buffer, rdata);
 
-    expect((soa as SoaRecord).serial).toBe(4294967295);
-    expect((soa as SoaRecord).refresh).toBe(4294967295);
-    expect((soa as SoaRecord).retry).toBe(4294967295);
-    expect((soa as SoaRecord).expire).toBe(4294967295);
-    expect((soa as SoaRecord).minttl).toBe(4294967295);
+    expect(soa.serial).toBe(4294967295);
+    expect(soa.refresh).toBe(4294967295);
+    expect(soa.retry).toBe(4294967295);
+    expect(soa.expire).toBe(4294967295);
+    expect(soa.minttl).toBe(4294967295);
   });
 });
 
@@ -429,9 +429,9 @@ describe('parseCAARecord', () => {
     ]);
     const caa = parseCAARecord(rdata);
 
-    expect((caa as CaaRecord).critical).toBe(false);
-    expect((caa as CaaRecord).tag).toBe('issue');
-    expect((caa as CaaRecord).value).toBe('letsencrypt.org');
+    expect(caa.critical).toBe(false);
+    expect(caa.tag).toBe('issue');
+    expect(caa.value).toBe('letsencrypt.org');
   });
 
   it('should parse critical CAA record', () => {
@@ -443,9 +443,9 @@ describe('parseCAARecord', () => {
     ]);
     const caa = parseCAARecord(rdata);
 
-    expect((caa as CaaRecord).critical).toBe(true);
-    expect((caa as CaaRecord).tag).toBe('issue');
-    expect((caa as CaaRecord).value).toBe(';');
+    expect(caa.critical).toBe(true);
+    expect(caa.tag).toBe('issue');
+    expect(caa.value).toBe(';');
   });
 
   it('should parse CAA with issuewild tag', () => {
@@ -456,9 +456,9 @@ describe('parseCAARecord', () => {
     ]);
     const caa = parseCAARecord(rdata);
 
-    expect((caa as CaaRecord).critical).toBe(false);
-    expect((caa as CaaRecord).tag).toBe('issuewild');
-    expect((caa as CaaRecord).value).toBe(';');
+    expect(caa.critical).toBe(false);
+    expect(caa.tag).toBe('issuewild');
+    expect(caa.value).toBe(';');
   });
 
   it('should parse CAA with iodef tag', () => {
@@ -469,9 +469,9 @@ describe('parseCAARecord', () => {
     ]);
     const caa = parseCAARecord(rdata);
 
-    expect((caa as CaaRecord).critical).toBe(true);
-    expect((caa as CaaRecord).tag).toBe('iodef');
-    expect((caa as CaaRecord).value).toBe('mailto:a@b.com');
+    expect(caa.critical).toBe(true);
+    expect(caa.tag).toBe('iodef');
+    expect(caa.value).toBe('mailto:a@b.com');
   });
 
   it('should parse CAA with empty value', () => {
@@ -481,7 +481,7 @@ describe('parseCAARecord', () => {
     ]);
     const caa = parseCAARecord(rdata);
 
-    expect((caa as CaaRecord).value).toBe('');
+    expect(caa.value).toBe('');
   });
 });
 

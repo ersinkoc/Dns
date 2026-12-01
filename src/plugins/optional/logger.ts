@@ -7,7 +7,7 @@
  */
 
 import type { DnsPlugin } from '../../types.js';
-import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
+import type { DnsKernel, DnsKernelContext, PluginKernel } from '../../kernel.js';
 
 /**
  * Log level.
@@ -89,27 +89,30 @@ export const loggerPlugin: DnsPlugin<LoggerPluginState & DnsKernelContext> = {
   name: 'logger',
   version: '1.0.0',
 
-  install(kernel) {
+  install(kernel: DnsKernel<LoggerPluginState>) {
     // Initialize state
     kernel.setState('logs', []);
     kernel.setState('maxLogs', 10000);
     kernel.setState('minLevel', 'info');
 
     // Listen for all events and log them
-    kernel.on('query', async (data: { query: { name: string; type: string } }) => {
+    kernel.on('query', (event) => {
+      const data = event as { query: { name: string; type: string } };
       log(kernel, 'info', 'DNS query initiated', {
         domain: data.query.name,
         type: data.query.type,
       });
     });
 
-    kernel.on('response', async (data: { queryId: number }) => {
+    kernel.on('response', (event) => {
+      const data = event as { queryId: number };
       log(kernel, 'info', 'DNS response received', {
         queryId: data.queryId,
       });
     });
 
-    kernel.on('parsed-response', async (data: { query: { name: string; type: string }; records: unknown[]; ttl: number }) => {
+    kernel.on('parsed-response', (event) => {
+      const data = event as { query: { name: string; type: string }; records: unknown[]; ttl: number };
       log(kernel, 'info', 'DNS response parsed', {
         domain: data.query.name,
         type: data.query.type,
@@ -118,22 +121,26 @@ export const loggerPlugin: DnsPlugin<LoggerPluginState & DnsKernelContext> = {
       });
     });
 
-    kernel.on('error', async (error: Error) => {
+    kernel.on('error', (event) => {
+      const error = event as Error;
       log(kernel, 'error', 'DNS error occurred', {
         error: error.message,
         name: error.name,
       });
     });
 
-    kernel.on('cache-hit', async (data: { key: string }) => {
+    kernel.on('cache-hit', (event) => {
+      const data = event as { key: string };
       log(kernel, 'debug', 'Cache hit', { key: data.key });
     });
 
-    kernel.on('cache-miss', async (data: { key: string }) => {
+    kernel.on('cache-miss', (event) => {
+      const data = event as { key: string };
       log(kernel, 'debug', 'Cache miss', { key: data.key });
     });
 
-    kernel.on('retry', async (data: { attempt: number; maxRetries: number; delay: number; error?: Error }) => {
+    kernel.on('retry', (event) => {
+      const data = event as { attempt: number; maxRetries: number; delay: number; error?: Error };
       /* v8 ignore next 5 */
       log(kernel, 'warn', 'Retrying DNS query', {
         attempt: data.attempt,

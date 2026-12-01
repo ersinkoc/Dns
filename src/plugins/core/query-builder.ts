@@ -7,9 +7,8 @@
  */
 
 import type { DnsPlugin } from '../../types.js';
-import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
+import type { DnsKernel, DnsKernelContext, PluginKernel } from '../../kernel.js';
 import type { DnsQuery, RecordType } from '../../types.js';
-import { DnsKernel } from '../../kernel.js';
 import { buildQuery, resetQueryIdCounter } from '../../core/query.js';
 import { writeU16 } from '../../utils/bytes.js';
 
@@ -81,9 +80,9 @@ export function buildQueryWithKernel(
     sortSrv?: boolean;
   },
 ): [number, Buffer] {
-  const state = kernel.context.customState;
-  const pendingQueries = state.pendingQueries as Map<number, DnsQuery>;
-  const nextId = (state.nextId as number) % 65536;
+  const state = kernel.context.customState as QueryBuilderState;
+  const pendingQueries = state.pendingQueries;
+  const nextId = state.nextId % 65536;
 
   // Build query buffer; the wire ID must be the ID returned to the caller so
   // that responses can be matched to this query.
@@ -99,7 +98,7 @@ export function buildQueryWithKernel(
   state.nextId = nextId + 1;
 
   // Emit query event
-  kernel.emit('query', { queryId: nextId, query, buffer } as never);
+  void kernel.emit('query', { queryId: nextId, query, buffer });
 
   return [nextId, buffer];
 }
@@ -120,8 +119,8 @@ export function getPendingQuery(
   kernel: PluginKernel,
   queryId: number,
 ): DnsQuery | undefined {
-  const state = kernel.context.customState;
-  const pendingQueries = state.pendingQueries as Map<number, DnsQuery>;
+  const state = kernel.context.customState as QueryBuilderState;
+  const pendingQueries = state.pendingQueries;
   return pendingQueries.get(queryId);
 }
 
@@ -141,8 +140,8 @@ export function removePendingQuery(
   kernel: PluginKernel,
   queryId: number,
 ): boolean {
-  const state = kernel.context.customState;
-  const pendingQueries = state.pendingQueries as Map<number, DnsQuery>;
+  const state = kernel.context.customState as QueryBuilderState;
+  const pendingQueries = state.pendingQueries;
   return pendingQueries.delete(queryId);
 }
 
@@ -157,8 +156,8 @@ export function removePendingQuery(
  * ```
  */
 export function clearPendingQueries(kernel: PluginKernel): void {
-  const state = kernel.context.customState;
-  (state.pendingQueries as Map<number, DnsQuery>).clear();
+  const state = kernel.context.customState as QueryBuilderState;
+  state.pendingQueries.clear();
 }
 
 /**
