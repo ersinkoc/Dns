@@ -3,6 +3,9 @@ name: Deploy Website
 on:
   push:
     branches: [main]
+    paths:
+      - 'website/**'
+      - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
 permissions:
@@ -39,6 +42,8 @@ jobs:
         run: |
           npm ci
           npm run build
+          # Client-side routes (/docs, /api, ...) must also load when opened directly
+          cp dist/index.html dist/404.html
 
       - name: Setup Pages
         uses: actions/configure-pages@v4
