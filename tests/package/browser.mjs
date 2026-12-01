@@ -20,6 +20,15 @@ for (const name of files) {
   const code = readFileSync(join(browserDir, String(name)), 'utf8');
   assert.doesNotMatch(code, /from\s*["']node:|import\(["']node:|require\(/, `${name} imports a Node module`);
 }
+// Its CommonJS copy (require('@oxog/dns/browser')) only requires its own chunks
+const cjsFiles = readdirSync(browserDir, { recursive: true }).filter((name) => String(name).endsWith('.cjs'));
+assert.ok(cjsFiles.length >= 3, 'browser CommonJS build files are present');
+for (const name of cjsFiles) {
+  const code = readFileSync(join(browserDir, String(name)), 'utf8');
+  for (const [, target] of code.matchAll(/require\(["']([^"']+)["']\)/g)) {
+    assert.match(target, /^\.\.?\/chunk-[\w-]+\.cjs$/, `${name} requires ${target}`);
+  }
+}
 
 // Minimal DoH endpoint: A -> 192.0.2.7, anything else -> NXDOMAIN
 const server = http.createServer((req, res) => {
@@ -125,4 +134,9 @@ execFileSync(process.execPath, ['--conditions=browser', '--input-type=module', '
 // Without the condition, Node keeps the Node build (UDP default)
 const node = await import('@oxog/dns');
 assert.equal(node.createResolver().kernel.getOptions().type, 'udp');
+
+// require('@oxog/dns/browser') loads the CommonJS copy of the browser build
+const browserCjs = require('@oxog/dns/browser');
+assert.equal(browserCjs.createResolver().kernel.getOptions().type, 'doh');
+assert.equal(browserCjs.encodeQuery(1, 'example.com', 'A').constructor, Uint8Array);
 console.log('browser smoke ok');

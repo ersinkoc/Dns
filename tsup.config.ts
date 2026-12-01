@@ -35,7 +35,8 @@ export default defineConfig([
   {
     entry: { index: 'src/index.ts', 'plugins/index': 'src/plugins/index.ts' },
     outDir: 'dist/browser',
-    format: ['esm'],
+    // CommonJS too, for require('@oxog/dns/browser') (Node 18 cannot require() ESM)
+    format: ['esm', 'cjs'],
     platform: 'browser',
     target: 'es2022',
     dts: false,

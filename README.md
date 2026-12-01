@@ -209,9 +209,9 @@ attempt takes one.
 
 The package has a `browser` export condition (picked by bundlers such as Vite,
 webpack and esbuild for browser targets) and an explicit `@oxog/dns/browser`
-entry. The browser build has no Node built-ins and does not need `Buffer`:
-DNS-over-HTTPS works with the global `fetch` and `Uint8Array`, and it is the
-default transport there.
+entry (ESM, and CommonJS for `require()`). The browser build has no Node
+built-ins and does not need `Buffer`: DNS-over-HTTPS works with the global
+`fetch` and `Uint8Array`, and it is the default transport there.
 
 ```typescript
 import { createResolver } from '@oxog/dns'; // or '@oxog/dns/browser'
