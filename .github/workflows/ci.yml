@@ -1,7 +1,7 @@
 # Managed by oxog-standard: edit it there and run `oxog-sync`.
 #
 # The Node versions come from package.json "engines.node" (its minimum major):
-# every supported LTS line from it up to 24 is tested. The dev tooling (vitest 4,
+# every LTS line from it up to 26 is tested. The dev tooling (vitest 4,
 # ESLint 10) needs Node 20+, so on Node 18 the job builds the package and runs
 # the packed-archive checks (test:package) only; that is what proves Node 18
 # support. Repo-specific steps belong in the "check" script, not here.
@@ -27,7 +27,7 @@ jobs:
     outputs:
       node: ${{ steps.engines.outputs.node }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - id: engines
@@ -35,7 +35,7 @@ jobs:
           node -e '
             const range = require("./package.json").engines?.node ?? ">=18";
             const min = Number(/(\d+)/.exec(range)?.[1] ?? 18);
-            const lines = [18, 20, 22, 24].filter((v) => v >= min).map((v) => v + ".x");
+            const lines = [18, 20, 22, 24, 26].filter((v) => v >= min).map((v) => v + ".x");
             require("fs").appendFileSync(process.env.GITHUB_OUTPUT, "node=" + JSON.stringify(lines) + "\n");
           '
 
@@ -48,10 +48,10 @@ jobs:
       matrix:
         node-version: ${{ fromJSON(needs.matrix.outputs.node) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm

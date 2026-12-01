@@ -2,11 +2,18 @@
 // A repo's eslint.config.mjs is:
 //
 //   import { oxogConfig } from './eslint.base.mjs';
-//   export default oxogConfig({ browser: true });   // plus repo-only entries after it
+//   export default [...oxogConfig({ browser: true }), /* repo-only entries */];
 //
+// `npm run lint` covers `src` and `tests` (root config files such as
+// tsup.config.ts are in no tsconfig project and are not linted).
+// Disable a rule for one line only, with a reason:
+//   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- public plugin type
 import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
+
+const JS_FILES = ['**/*.{js,mjs,cjs}'];
+const TEST_FILES = ['tests/**/*.{ts,tsx,mts,cts,js,mjs,cjs}', '**/*.{test,spec}.{ts,tsx,mts,cts,js,mjs}'];
 
 /**
  * Shared ESLint flat config for @oxog packages: ESLint recommended plus
@@ -20,16 +27,27 @@ import tseslint from 'typescript-eslint';
  * @returns {import('typescript-eslint').ConfigArray}
  */
 export function oxogConfig({ project = ['./tsconfig.json', './tsconfig.test.json'], browser = false, ignores = [] } = {}) {
+  const env = { ...globals.node, ...globals.es2022, ...(browser ? globals.browser : {}) };
   return tseslint.config(
     {
-      ignores: ['dist/**', 'coverage/**', 'website/**', 'website-*/**', 'node_modules/**', 'examples/**', ...ignores],
+      ignores: [
+        'dist/**',
+        'coverage/**',
+        'website/**',
+        'website-*/**',
+        'node_modules/**',
+        'examples/**',
+        // Consumer type fixtures import the package itself; check-package.mjs type-checks them
+        'tests/package/**/*.{mts,cts}',
+        ...ignores,
+      ],
     },
     js.configs.recommended,
     ...tseslint.configs.recommendedTypeChecked,
     {
       languageOptions: {
         parserOptions: { project, tsconfigRootDir: process.cwd() },
-        globals: { ...globals.node, ...globals.es2022, ...(browser ? globals.browser : {}) },
+        globals: env,
       },
       linterOptions: { reportUnusedDisableDirectives: 'error' },
       rules: {
@@ -38,19 +56,21 @@ export function oxogConfig({ project = ['./tsconfig.json', './tsconfig.test.json
           { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' },
         ],
         '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports' }],
+        // Libraries forward what callers' code threw, which is `unknown`
+        '@typescript-eslint/prefer-promise-reject-errors': ['error', { allowThrowingUnknown: true }],
         eqeqeq: ['error', 'smart'],
-        'prefer-const': 'error',
+        // A timer handle read by a closure before its one assignment cannot be const
+        'prefer-const': ['error', { ignoreReadBeforeAssign: true }],
         'no-var': 'error',
       },
     },
     {
-      // Plain JS files (configs, scripts) are not type-checked
-      files: ['**/*.{js,mjs,cjs}'],
-      ...tseslint.configs.disableTypeChecked,
-      languageOptions: { globals: { ...globals.node } },
+      // CommonJS files use require() by definition
+      files: ['**/*.cjs'],
+      rules: { '@typescript-eslint/no-require-imports': 'off' },
     },
     {
-      files: ['tests/**', '**/*.test.*', '**/*.spec.*'],
+      files: TEST_FILES,
       rules: {
         '@typescript-eslint/no-explicit-any': 'off',
         '@typescript-eslint/no-unsafe-assignment': 'off',
@@ -61,6 +81,18 @@ export function oxogConfig({ project = ['./tsconfig.json', './tsconfig.test.json
         '@typescript-eslint/unbound-method': 'off',
         '@typescript-eslint/require-await': 'off',
         '@typescript-eslint/no-empty-function': 'off',
+        // Fake servers and event emitters in tests take async handlers
+        '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { arguments: false } }],
+      },
+    },
+    {
+      // Plain JS files (configs, scripts, package smoke tests) are not type-checked;
+      // last, so no earlier block turns a type-aware rule back on for them
+      files: JS_FILES,
+      ...tseslint.configs.disableTypeChecked,
+      languageOptions: {
+        ...tseslint.configs.disableTypeChecked.languageOptions,
+        globals: env,
       },
     },
   );

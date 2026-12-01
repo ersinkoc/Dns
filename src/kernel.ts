@@ -377,7 +377,6 @@ export class DnsKernel<TContext = Record<string, unknown>> {
       try {
         return Promise.resolve(listener(data as never));
       } catch (error) {
-        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- forwards what the listener threw; allSettled only collects it
         return Promise.reject(error);
       }
     });
