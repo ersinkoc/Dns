@@ -32,7 +32,8 @@ interface DohPluginState {
 const DEFAULT_SERVERS = {
   cloudflare: 'https://1.1.1.1/dns-query',
   google: 'https://dns.google/dns-query',
-  quad9: 'https://dns.quad9.net/dns-query',
+  // Not Quad9: https://dns.quad9.net/dns-query answers Node's fetch (HTTP/1.1)
+  // with "505 HTTP Version Not Supported".
 };
 
 /**

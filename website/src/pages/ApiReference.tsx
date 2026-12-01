@@ -121,7 +121,8 @@ resolver.getCacheStats(); // { hits, misses, size, hitRate }
 resolver.clearCache('example.com', 'A'); // one entry
 resolver.clearCache();                   // everything
 resolver.getStats();      // { totalQueries, successfulQueries, failedQueries, averageDuration }
-resolver.getServers();    // configured servers, e.g. ['8.8.8.8', '1.1.1.1']
+                          // (averageDuration: ms per query answered over the network)
+resolver.getServers();    // servers in use (a copy), e.g. ['8.8.8.8', '1.1.1.1']
 
 await resolver.destroy();`,
     params: [] as { name: string; type: string; description: string }[],
@@ -168,7 +169,7 @@ const TYPES_CODE = `interface ResolverOptions {
 
 interface CacheOptions {
   enabled: boolean;
-  maxSize?: number;      // Maximum entries; the oldest entry is dropped (default: 1000)
+  maxSize?: number;      // Maximum entries; the least recently used one is dropped (default: 1000)
   respectTtl?: boolean;  // false: keep entries for maxTtl instead of the TTL (default: true)
   minTtl?: number;       // Lower bound for the TTL, in seconds (default: 0)
   maxTtl?: number;       // Upper bound for the TTL, in seconds (default: none)

@@ -479,13 +479,17 @@ export interface CacheStats {
  * ```
  */
 export interface ResolverStats {
-  /** Total number of queries */
+  /** Total number of `resolve()` calls, including cache hits */
   totalQueries: number;
   /** Number of successful queries */
   successfulQueries: number;
   /** Number of failed queries */
   failedQueries: number;
-  /** Average query duration in milliseconds */
+  /**
+   * Average duration in milliseconds of the queries answered over the
+   * network (`successfulQueries`); cache hits and failed queries are not
+   * included.
+   */
   averageDuration: number;
 }
 

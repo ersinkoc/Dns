@@ -40,7 +40,10 @@ interface ParserState {
 /**
  * Record parser plugin.
  *
- * Automatically parses DNS wire format responses.
+ * Automatically parses DNS wire format responses (`response` events) and
+ * emits `parsed-response`. For NXDOMAIN, SERVFAIL and malformed responses it
+ * emits `error`, unless the event carries `errorsHandled: true` (responses
+ * emitted by a resolver: the resolver emits one `error` per failed lookup).
  *
  * @example
  * ```typescript
@@ -72,6 +75,10 @@ export const recordParserPlugin: DnsPlugin<ParserState & DnsKernelContext> = {
 
       const queryId = (data as { queryId: number }).queryId;
       const buffer = (data as { buffer: Buffer }).buffer;
+      // A resolver reports a failed lookup itself (one 'error' event after
+      // its retries) and marks its responses with `errorsHandled`; emitting
+      // here too would count every failure twice.
+      const reportErrors = !(data as { errorsHandled?: boolean }).errorsHandled;
       const query = state.get(queryId);
       if (!query) return;
 
@@ -85,13 +92,13 @@ export const recordParserPlugin: DnsPlugin<ParserState & DnsKernelContext> = {
 
         // Check for NXDOMAIN
         if (isNXDOMAIN(response)) {
-          await kernel.emit('error', DnsError.nxdomain(query.name));
+          if (reportErrors) await kernel.emit('error', DnsError.nxdomain(query.name));
           return;
         }
 
         // Check for SERVFAIL
         if (isSERVFAIL(response)) {
-          await kernel.emit('error', DnsError.servfail(query.name, 'unknown'));
+          if (reportErrors) await kernel.emit('error', DnsError.servfail(query.name, 'unknown'));
           return;
         }
 
@@ -114,7 +121,7 @@ export const recordParserPlugin: DnsPlugin<ParserState & DnsKernelContext> = {
           response,
         } as never);
       } catch (error) {
-        await kernel.emit('error', error);
+        if (reportErrors) await kernel.emit('error', error);
       }
     });
   },

@@ -266,7 +266,9 @@ export class DnsResolver {
     }
 
     return {
-      servers: options.servers ?? ['8.8.8.8', '1.1.1.1'],
+      // Copy: the resolver-chain helpers (addResolver/removeResolver) edit
+      // the server list in place and must not change the caller's array.
+      servers: options.servers ? [...options.servers] : ['8.8.8.8', '1.1.1.1'],
       timeout: options.timeout ?? 5000,
       retries: options.retries ?? 2,
       retryDelay: options.retryDelay ?? 100,
@@ -564,7 +566,8 @@ export class DnsResolver {
       throw error;
     }
 
-    void this.kernel.emit('response', { queryId: id, buffer: response });
+    // errorsHandled: the resolver emits one 'error' per failed lookup itself
+    void this.kernel.emit('response', { queryId: id, buffer: response, errorsHandled: true });
     return this._parseResponse(response, ctx, server, options, dnssec);
   }
 
@@ -866,6 +869,9 @@ export class DnsResolver {
       return undefined;
     }
 
+    // LRU: move the entry to the end of the (insertion-ordered) map
+    cache.delete(key);
+    cache.set(key, entry);
     return entry;
   }
 
@@ -896,6 +902,8 @@ export class DnsResolver {
       expiresAt: now + lifetime * 1000,
     };
 
+    // Re-insert so the entry becomes the most recently used one
+    cache.delete(key);
     cache.set(key, entry);
 
     // Check cache size limit
@@ -905,20 +913,8 @@ export class DnsResolver {
       ? (this._options.cache === true ? 1000 : (this._options.cache.maxSize ?? 1000))
       : 1000;
     if (cache.size > maxSize) {
-      // Remove oldest entry
-      let oldestKey = '';
-      let oldestTime = Number.MAX_SAFE_INTEGER;
-
-      for (const [k, v] of cache) {
-        if (v.createdAt < oldestTime) {
-          oldestTime = v.createdAt;
-          oldestKey = k;
-        }
-      }
-
-      if (oldestKey) {
-        cache.delete(oldestKey);
-      }
+      // Evict the least recently used entry (first in map order)
+      cache.delete(cache.keys().next().value as string);
     }
   }
 
@@ -997,14 +993,17 @@ export class DnsResolver {
       totalQueries: stats.totalQueries,
       successfulQueries: stats.successfulQueries,
       failedQueries: stats.failedQueries,
-      averageDuration: stats.totalQueries > 0 ? stats.totalDuration / stats.totalQueries : 0,
+      // Only answered network queries add to totalDuration (cache hits and
+      // failures do not), so average over those.
+      averageDuration: stats.successfulQueries > 0 ? stats.totalDuration / stats.successfulQueries : 0,
     };
   }
 
   /**
-   * Get configured DNS servers.
+   * Get the DNS servers in use, including changes made with `addResolver()`
+   * / `removeResolver()` from `@oxog/dns/plugins`.
    *
-   * @returns Array of server addresses
+   * @returns Copy of the server addresses
    *
    * @example
    * ```typescript
@@ -1013,8 +1012,7 @@ export class DnsResolver {
    * ```
    */
   getServers(): string[] {
-    /* v8 ignore next */
-    return this._options.servers ?? [];
+    return [...(this.kernel.context.customState.servers as string[])];
   }
 
   /**

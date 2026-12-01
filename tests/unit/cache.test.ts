@@ -225,6 +225,31 @@ describe('Cache Statistics', () => {
     expect(stats.size).toBe(2);
   });
 
+  it('counts cacheGet hits and misses (regression: cacheGet did not count hits)', () => {
+    cacheSet(kernel, 'example.com:A', ['1.2.3.4'], 3600);
+    cacheSet(kernel, 'stale.com:A', ['1.2.3.4'], 3600);
+    cacheSet(kernel, 'google.com:A', ['1.2.3.4'], 3600);
+    expect(cacheGet(kernel, 'example.com:A')).toEqual(['1.2.3.4']);
+    expect(cacheGet(kernel, 'example.com:A')).toEqual(['1.2.3.4']);
+    expect(cacheGet(kernel, 'missing.com:A')).toBeUndefined();
+    expect(cacheGetStats(kernel)).toEqual({ hits: 2, misses: 1, evictions: 0, size: 3 });
+    // A hit marks the entry as most recently used; an expired entry is a miss and is dropped
+    expect(kernel.getState('accessOrder')).toEqual(['stale.com:A', 'google.com:A', 'example.com:A']);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 3_601_000);
+    expect(cacheGet(kernel, 'stale.com:A')).toBeUndefined();
+    clock.mockRestore();
+    expect(cacheGetStats(kernel)).toMatchObject({ hits: 2, misses: 2, size: 2 });
+    expect(kernel.getState('accessOrder')).toEqual(['google.com:A', 'example.com:A']);
+  });
+
+  it('cacheGet works on a cache map without stats or access order', () => {
+    const bare = new DnsKernel({});
+    bare.setState('cache', new Map([['a:A', { value: [1], createdAt: 0, expiresAt: Number.MAX_SAFE_INTEGER }]]));
+    expect(cacheGet(bare, 'a:A')).toEqual([1]);
+    expect(cacheGet(bare, 'b:A')).toBeUndefined();
+  });
+
   it('should return stats when cache is not initialized', () => {
     const noCacheKernel = new DnsKernel({ cache: false });
     noCacheKernel.use(cachePlugin);

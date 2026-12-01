@@ -28,7 +28,7 @@ vi.mock('../../src/platform/node/transport.js', () => import('../../src/platform
 vi.mock('../../src/platform/node/idna.js', () => import('../../src/platform/browser/idna.js'));
 
 import { createResolver, dns, DnsError, DnsErrorCode, encodeQuery, decodeResponse, toPunycode } from '../../src/index.js';
-import { dohQuery, dohQueryGet, dohPlugin } from '../../src/plugins/index.js';
+import { dohQuery, dohQueryGet, dohPlugin, queryBuilderPlugin, buildQueryWithKernel } from '../../src/plugins/index.js';
 import { DnsKernel } from '../../src/kernel.js';
 import { toASCII } from '../../src/platform/browser/idna.js';
 import { randomQueryId } from '../../src/platform/browser/transport.js';
@@ -144,6 +144,16 @@ describe('browser build: DNS-over-HTTPS without Buffer', () => {
     expect(get.constructor).toBe(Uint8Array);
     expect([...get]).toEqual([1, 2]);
     expect(urls).toEqual([`${doh.url}?dns=-_8A`]);
+  });
+
+  it('builds queries with buildQueryWithKernel (regression: used Buffer#writeUInt16BE)', () => {
+    const kernel = new DnsKernel();
+    kernel.use(queryBuilderPlugin);
+    kernel.setState('nextId', 0x1234);
+    const [id, query] = buildQueryWithKernel(kernel, 'example.com', 'A');
+    expect(id).toBe(0x1234);
+    expect(query.constructor).toBe(Uint8Array);
+    expect(decodeResponse(query).id).toBe(0x1234);
   });
 
   it('uses Web Crypto for query IDs', () => {

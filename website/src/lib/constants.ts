@@ -2,7 +2,7 @@ export const PACKAGE_NAME = '@oxog/dns';
 export const PACKAGE_SHORT_NAME = 'dns';
 export const GITHUB_REPO = 'ersinkoc/Dns';
 export const NPM_PACKAGE = '@oxog/dns';
-export const VERSION = '1.2.0';
+export const VERSION = '1.2.1';
 export const DESCRIPTION = 'Zero-dependency DNS resolver for Node.js and browsers: UDP, TCP and DNS-over-HTTPS, with caching, retries and failover';
 export const DOMAIN = 'dns.oxog.dev';
 export const AUTHOR = 'Ersin KOC';
@@ -62,7 +62,7 @@ export const FEATURES = [
   {
     icon: 'Database',
     title: 'TTL-Aware Caching',
-    description: 'Optional cache (off by default) that expires answers with their TTL, clamps it with minTtl/maxTtl and drops the oldest entry at maxSize.',
+    description: 'Optional cache (off by default) that expires answers with their TTL, clamps it with minTtl/maxTtl and drops the least recently used entry at maxSize.',
   },
   {
     icon: 'Lock',

@@ -1,7 +1,7 @@
 {
   "name": "@oxog/dns",
-  "version": "1.2.0",
-  "description": "Zero-dependency DNS lookup library with DoH, caching, and DNSSEC validation",
+  "version": "1.2.1",
+  "description": "Zero-dependency DNS resolver for Node.js and browsers: UDP, TCP and DNS-over-HTTPS, with caching, retries and failover",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

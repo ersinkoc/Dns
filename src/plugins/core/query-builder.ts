@@ -11,6 +11,7 @@ import type { DnsKernelContext, PluginKernel } from '../../kernel.js';
 import type { DnsQuery, RecordType } from '../../types.js';
 import { DnsKernel } from '../../kernel.js';
 import { buildQuery, resetQueryIdCounter } from '../../core/query.js';
+import { writeU16 } from '../../utils/bytes.js';
 
 /**
  * Query builder plugin context.
@@ -87,7 +88,8 @@ export function buildQueryWithKernel(
   // Build query buffer; the wire ID must be the ID returned to the caller so
   // that responses can be matched to this query.
   const buffer = buildQuery(domain, type, { recursionDesired: true });
-  buffer.writeUInt16BE(nextId, 0);
+  // (no Buffer methods: this also runs in the browser build)
+  writeU16(buffer, nextId, 0);
 
   // Store pending query
   const query: DnsQuery = { name: domain, type, options };

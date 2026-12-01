@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-01
+
+### Fixed
+
+- A failed lookup emits one `error` kernel event instead of two: the `record-parser` core plugin also emitted `error` for NXDOMAIN, SERVFAIL and malformed responses (once per attempt, so retried failures were counted several times), which doubled the `errors-total` count of the `metrics` plugin and the error entries of the `logger` plugin. `response` events emitted by a resolver now carry `errorsHandled: true`, and the plugin leaves error reporting to the resolver for those; on a kernel without a resolver it still emits `error` as before.
+- `getStats().averageDuration` is the mean duration of the queries answered over the network. It divided their total time by `totalQueries`, which also counts cache hits and failed queries (one 200 ms query plus one cache hit reported 101 ms instead of 200 ms).
+- The built-in resolver cache evicts the least recently used entry when `maxSize` is exceeded, as documented; it evicted the oldest inserted entry even if it had just been served.
+- `buildQueryWithKernel()` from `@oxog/dns/plugins` works in the browser build without a global `Buffer` (it threw `TypeError: buffer.writeUInt16BE is not a function`).
+- `resolver.getServers()` returns a copy of the servers in use, including changes made with `addResolver()`/`removeResolver()`. The resolver no longer shares the `servers` array passed to `createResolver()`, so those helpers no longer modify the caller's array, and changing the returned array no longer changes the resolver.
+- `cacheGet()` from the `cache` plugin counts hits and misses in `cacheGetStats()` and marks the entry as recently used.
+- Quad9's DoH endpoint (`https://dns.quad9.net/dns-query`) does not work from Node.js: it answers Node's `fetch` (HTTP/1.1) with `505 HTTP Version Not Supported`, so `type: 'doh'` resolvers and the `doh` plugin helpers fail with it. It is removed from the `doh` plugin's internal server list (it was never selected as a default); use Cloudflare (`https://1.1.1.1/dns-query`, the default) or Google (`https://dns.google/dns-query`). In browsers, Quad9 may work.
+- Package description, README and API docs no longer claim DNSSEC validation (the library reports the upstream AD flag and does not verify signatures) and no longer say the default `dns` instance uses the system DNS settings (it queries 8.8.8.8 and 1.1.1.1, or `https://1.1.1.1/dns-query` in the browser build).
+
 ## [1.2.0] - 2026-11-30
 
 ### Added

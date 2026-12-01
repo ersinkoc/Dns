@@ -2,7 +2,7 @@
 
 > Zero-dependency DNS resolver for Node.js and browsers: UDP, TCP and DNS-over-HTTPS, with caching, retries and failover
 
-Version 1.2.0. Node.js >= 18. In browsers only DNS-over-HTTPS is available.
+Version 1.2.1. Node.js >= 18. In browsers only DNS-over-HTTPS is available.
 
 ## Install
 
@@ -38,7 +38,9 @@ console.log(result.ttl, result.cached, result.duration, result.resolver);
 - `resolver.resolve(domain, type, options?)` - `DnsResponse` (`{ records, ttl, cached, duration, resolver, dnssecValid? }`)
 - `resolver.reverse(ip, options?)` / `resolver.reverseAll(ip, options?)`
 - `resolver.healthCheck(options?)` - `ServerHealth[]` (`{ server, healthy, latency, error? }`)
-- `resolver.getCacheStats()`, `resolver.clearCache(domain?, type?)`, `resolver.getStats()`, `resolver.getServers()`
+- `resolver.getCacheStats()`, `resolver.clearCache(domain?, type?)`, `resolver.getServers()` (copy of the servers in use)
+- `resolver.getStats()` - `{ totalQueries, successfulQueries, failedQueries, averageDuration }`; `totalQueries` includes
+  cache hits, `averageDuration` is the mean time (ms) of the queries answered over the network
 - `resolver.destroy()` - stop background health checks, reject pending and later calls with `DESTROYED`
 
 Query options: `timeout`, `noCache`, `dnssec`, `sortSrv`, `signal` (`AbortSignal`).
@@ -55,8 +57,8 @@ Resolver options (defaults): `servers` (`['8.8.8.8', '1.1.1.1']`, `host`, `host:
 - UDP answers with the TC bit are retried over TCP. No EDNS(0) is sent.
 - DoH uses RFC 8484 POST with `application/dns-message`.
 - The cache is keyed by name and type, expires with the lowest answer TTL (clamped by `minTtl`/`maxTtl`),
-  does not store answers whose lifetime is 0 (e.g. TTL 0 without `minTtl`), and drops the oldest entry
-  when `maxSize` is exceeded.
+  does not store answers whose lifetime is 0 (e.g. TTL 0 without `minTtl`), and drops the least recently
+  used entry when `maxSize` is exceeded.
 - DNSSEC: the resolver sets the AD bit and reports the upstream AD flag as `dnssecValid`; `requireValid`
   rejects unauthenticated answers with `DNSSEC_INVALID`. Signatures are NOT verified locally.
 - Timeouts, network errors, SERVFAIL, REFUSED and malformed answers are retried (on the next server when
@@ -65,9 +67,10 @@ Resolver options (defaults): `servers` (`['8.8.8.8', '1.1.1.1']`, `host`, `host:
 ## Plugins (`@oxog/dns/plugins`)
 
 Every resolver has a kernel (`resolver.kernel`) with the core plugins `query-builder`, `resolver-chain`
-and `record-parser`. Optional plugins: `metrics` and `logger` observe a resolver when registered with
-`resolver.kernel.use(plugin)`; `cache`, `doh`, `dnssec` and `retry` are standalone helpers on a kernel
-and do not change how a resolver resolves (`validateDnssec()` always returns `secure: false`).
+and `record-parser`. A failed lookup emits one `error` kernel event (after retries). Optional plugins:
+`metrics` and `logger` observe a resolver when registered with `resolver.kernel.use(plugin)`; `cache`,
+`doh`, `dnssec` and `retry` are standalone helpers on a kernel and do not change how a resolver resolves
+(`validateDnssec()` always returns `secure: false`).
 
 ## Errors
 

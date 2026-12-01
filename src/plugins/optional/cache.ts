@@ -205,7 +205,8 @@ export const cachePlugin: DnsPlugin<CachePluginState & DnsKernelContext> = {
 };
 
 /**
- * Get a value from the cache.
+ * Get a value from the cache. Counts a hit or a miss in `cacheGetStats()`
+ * and marks the entry as recently used.
  *
  * @param kernel - DNS kernel
  * @param key - Cache key
@@ -224,14 +225,23 @@ export function cacheGet<T = unknown>(
   /* v8 ignore next */
   if (!cache) return undefined;
 
-  const entry = cache.get(key);
-  if (!entry) return undefined;
+  const stats = kernel.getState('stats') as CachePluginState['stats'] | undefined;
+  const accessOrder = kernel.getState('accessOrder') as string[] | undefined;
+  const index = accessOrder ? accessOrder.indexOf(key) : -1;
+  if (index > -1) accessOrder!.splice(index, 1);
 
-  // Check expiration
-  if (Date.now() > entry.expiresAt) {
+  const entry = cache.get(key);
+
+  // Missing or expired
+  if (!entry || Date.now() > entry.expiresAt) {
     cache.delete(key);
+    if (stats) stats.misses++;
     return undefined;
   }
+
+  // Hit: mark as most recently used
+  if (stats) stats.hits++;
+  accessOrder?.push(key);
 
   return entry.value as T;
 }

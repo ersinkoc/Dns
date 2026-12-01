@@ -15,6 +15,7 @@ import net from 'node:net';
 import { createResolver, DnsResolver } from '../../src/core/resolver.js';
 import { DnsError } from '../../src/errors.js';
 import { DnsErrorCode } from '../../src/types.js';
+import { metricsPlugin, getMetrics, addResolver, removeResolver, getResolvers } from '../../src/plugins/index.js';
 import {
   startFakeDns,
   startFakeDoh,
@@ -305,17 +306,25 @@ describe('resolver error mapping', () => {
     expect(err.message).toContain('Invalid DNS server');
   });
 
-  it('emits an error event on failure', async () => {
-    const s = await dnsServer(() => ({ rcode: 3 }));
-    const r = resolverFor([s.server]);
-    const seen: unknown[] = [];
-    r.kernel.on('error', (e) => {
-      seen.push(e);
-    });
-    const err = await rejection(r.resolve('example.com', 'A'));
-    // record-parser reports the NXDOMAIN response; the resolver reports the final failure
-    expect(seen.at(-1)).toBe(err);
-    expect((seen[0] as DnsError).code).toBe(DnsErrorCode.NXDOMAIN);
+  it('emits one error event per failed lookup (regression: record-parser emitted a second one)', async () => {
+    const answers: Handler[] = [
+      () => ({ rcode: 3 }), // NXDOMAIN
+      () => ({ rcode: 2 }), // SERVFAIL, retried
+      () => ({ answers: [{ type: T.A, rdata: Buffer.alloc(0) }] }), // malformed, retried
+    ];
+    for (const handler of answers) {
+      const s = await dnsServer(handler);
+      const r = resolverFor([s.server], { retries: 2 });
+      r.kernel.use(metricsPlugin);
+      const seen: unknown[] = [];
+      r.kernel.on('error', (e) => {
+        seen.push(e);
+      });
+      const err = await rejection(r.resolve('example.com', 'A'));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(seen).toEqual([err]);
+      expect(getMetrics(r.kernel, 'errors-total')).toHaveLength(1);
+    }
   });
 });
 
@@ -612,6 +621,36 @@ describe('resolver cache', () => {
     expect(lifetime(ignoreWithoutMax, 'long.example.com:A').lifetime).toBe(100000);
   });
 
+  it('evicts the least recently used entry at maxSize (regression: evicted the oldest insert)', async () => {
+    const s = await dnsServer(answersFor);
+    const r = resolverFor([s.server], { cache: { enabled: true, maxSize: 2 } });
+    await r.resolve('a.example', 'A');
+    await r.resolve('b.example', 'A');
+    expect((await r.resolve('a.example', 'A')).cached).toBe(true); // a is now the most recent
+    await r.resolve('c.example', 'A'); // evicts b
+    expect([...(r.kernel.context.customState.cache as Map<string, unknown>).keys()]).toEqual(['a.example:A', 'c.example:A']);
+    expect((await r.resolve('a.example', 'A')).cached).toBe(true);
+    expect((await r.resolve('b.example', 'A')).cached).toBe(false);
+
+    // Refreshing an entry also makes it the most recent one
+    await r.resolve('c.example', 'A', { noCache: true });
+    await r.resolve('d.example', 'A'); // evicts b (a was used after b was stored)
+    expect([...(r.kernel.context.customState.cache as Map<string, unknown>).keys()]).toEqual(['c.example:A', 'd.example:A']);
+  });
+
+  it('averages getStats().averageDuration over answered queries only (regression: divided by totalQueries)', async () => {
+    const s = await dnsServer((q) => (q.name.startsWith('missing') ? { rcode: 3 } : answersFor(q)));
+    const r = resolverFor([s.server], { cache: true });
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    const slow = r.resolve('example.com', 'A');
+    clock.mockReturnValue(now + 200);
+    await slow; // one 200 ms network query
+    expect((await r.resolve('example.com', 'A')).cached).toBe(true); // one cache hit
+    await rejection(r.resolve('missing.example.com', 'A')); // one failure
+    expect(r.getStats()).toEqual({ totalQueries: 3, successfulQueries: 1, failedQueries: 1, averageDuration: 200 });
+  });
+
   it('expires entries after their TTL', async () => {
     const s = await dnsServer(answersFor);
     const r = resolverFor([s.server], { cache: true });
@@ -654,6 +693,19 @@ describe('resolver DNSSEC (upstream AD flag)', () => {
 
     const disabled = resolverFor([s.server], { dnssec: false });
     expect((await disabled.resolve('example.com', 'A')).dnssecValid).toBeUndefined();
+  });
+});
+
+describe('resolver getServers()', () => {
+  it('reflects addResolver/removeResolver without changing the caller array (regression: shared the array)', () => {
+    const mine = ['127.0.0.1'];
+    const r = resolverFor(mine);
+    addResolver(r.kernel, '127.0.0.2');
+    removeResolver(r.kernel, '127.0.0.1');
+    expect(r.getServers()).toEqual(['127.0.0.2']);
+    expect(mine).toEqual(['127.0.0.1']);
+    r.getServers().push('not-a-server');
+    expect(getResolvers(r.kernel)).toEqual(['127.0.0.2']);
   });
 });
 

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-Zero-dependency DNS lookup library with DNS-over-HTTPS, caching, and DNSSEC validation
+Zero-dependency DNS resolver for Node.js and browsers: UDP, TCP and DNS-over-HTTPS, with caching, retries and failover
 
 [![npm version](https://badge.fury.io/js/%40oxog%2Fdns.svg)](https://www.npmjs.com/package/@oxog/dns)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue)](https://www.typescriptlang.org/)
@@ -18,7 +18,7 @@ Zero-dependency DNS lookup library with DNS-over-HTTPS, caching, and DNSSEC vali
 - **Zero Runtime Dependencies** - No external dependencies in production
 - **All Major Record Types** - A, AAAA, MX, TXT, CNAME, NS, SRV, SOA, CAA
 - **DNS-over-HTTPS (DoH)** - Secure, privacy-preserving DNS queries
-- **Intelligent Caching** - TTL-aware caching with LRU eviction
+- **Intelligent Caching** - TTL-aware caching; the least recently used entry is dropped at `maxSize`
 - **DNSSEC (AD flag)** - Optionally request and report upstream DNSSEC validation
 - **Multiple Resolvers** - Configure multiple DNS servers (IPv4, IPv6, custom ports) with failover and retries
 - **UDP, TCP and DoH** - Automatic TCP fallback for truncated UDP answers

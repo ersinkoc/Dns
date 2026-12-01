@@ -1,6 +1,8 @@
 # @oxog/dns
 
-> Zero-dependency DNS lookup library with DoH, caching, and DNSSEC validation
+> Zero-dependency DNS resolver for Node.js and browsers: UDP, TCP and DNS-over-HTTPS, with caching, retries and failover
+
+Version 1.2.1. Node.js >= 18. In browsers only DNS-over-HTTPS is available.
 
 ## Install
 
@@ -11,106 +13,97 @@ npm install @oxog/dns
 ## Basic Usage
 
 ```typescript
-import { dns } from '@oxog/dns';
+import { dns, createResolver } from '@oxog/dns';
 
-// Simple A record lookup
+// Default resolver: returns the records only
 const records = await dns.resolve('example.com', 'A');
-console.log(records); // ['93.184.216.34']
+console.log(records); // e.g. ['93.184.216.34']
 
-// Create custom resolver
-const resolver = dns.createResolver({
+// Custom resolver: returns records with metadata
+const resolver = createResolver({
   servers: ['8.8.8.8', '1.1.1.1'],
   cache: { enabled: true }
 });
 
 const result = await resolver.resolve('example.com', 'MX');
-console.log(result.records);
+console.log(result.records); // [{ priority, exchange }, ...]
+console.log(result.ttl, result.cached, result.duration, result.resolver);
 ```
 
 ## API Summary
 
-### Main API
+- `dns.resolve(domain, type, options?)` - records only (`Promise<RecordTypeMap[T][]>`)
+- `dns.reverse(ip, options?)` / `dns.reverseAll(ip, options?)` - PTR lookup (first name or `''` / all names)
+- `dns.createResolver(options?)` / `createResolver(options?)` - create a resolver
+- `resolver.resolve(domain, type, options?)` - `DnsResponse` (`{ records, ttl, cached, duration, resolver, dnssecValid? }`)
+- `resolver.reverse(ip, options?)` / `resolver.reverseAll(ip, options?)`
+- `resolver.healthCheck(options?)` - `ServerHealth[]` (`{ server, healthy, latency, error? }`)
+- `resolver.getCacheStats()`, `resolver.clearCache(domain?, type?)`, `resolver.getServers()` (copy of the servers in use)
+- `resolver.getStats()` - `{ totalQueries, successfulQueries, failedQueries, averageDuration }`; `totalQueries` includes
+  cache hits, `averageDuration` is the mean time (ms) of the queries answered over the network
+- `resolver.destroy()` - stop background health checks, reject pending and later calls with `DESTROYED`
 
-- `dns.resolve(domain, type, options?)` - Query DNS records
-- `dns.reverse(ip)` - Reverse DNS lookup
-- `dns.createResolver(options?)` - Create custom resolver
-- `createResolver(options?)` - Create resolver instance
+Query options: `timeout`, `noCache`, `dnssec`, `sortSrv`, `signal` (`AbortSignal`).
 
-### Core Plugins
+Resolver options (defaults): `servers` (`['8.8.8.8', '1.1.1.1']`, `host`, `host:port`, `[ipv6]:port`),
+`type` (`'udp'`; `'doh'` in the browser build; or `'tcp'`), `server` (DoH URL, `'https://1.1.1.1/dns-query'`),
+`timeout` (5000 ms per attempt), `retries` (2), `retryDelay` (100), `retryBackoff` (`'exponential'`),
+`cache` (off; `true` or `{ enabled, maxSize: 1000, respectTtl: true, minTtl, maxTtl }`),
+`dnssec` (off; `true` or `{ enabled, requireValid }`), `rotationStrategy` (`'failover'`, `'round-robin'`, `'random'`),
+`healthCheck` (off; `true` = every 30 s, or `{ interval, name, type, timeout }`), `maxConcurrent` (`Infinity`).
 
-- `record-parser` - Parse DNS wire format
-- `resolver-chain` - Manage resolver selection
-- `query-builder` - Build DNS queries
+## Behaviour Notes
 
-### Optional Plugins
+- UDP answers with the TC bit are retried over TCP. No EDNS(0) is sent.
+- DoH uses RFC 8484 POST with `application/dns-message`.
+- The cache is keyed by name and type, expires with the lowest answer TTL (clamped by `minTtl`/`maxTtl`),
+  does not store answers whose lifetime is 0 (e.g. TTL 0 without `minTtl`), and drops the least recently
+  used entry when `maxSize` is exceeded.
+- DNSSEC: the resolver sets the AD bit and reports the upstream AD flag as `dnssecValid`; `requireValid`
+  rejects unauthenticated answers with `DNSSEC_INVALID`. Signatures are NOT verified locally.
+- Timeouts, network errors, SERVFAIL, REFUSED and malformed answers are retried (on the next server when
+  there is one); NXDOMAIN is not.
 
-- `cache` - TTL-aware caching
-- `doh` - DNS-over-HTTPS
-- `dnssec` - DNSSEC validation
-- `retry` - Automatic retry with backoff
-- `metrics` - Query statistics
-- `logger` - Query/response logging
+## Plugins (`@oxog/dns/plugins`)
 
-## Common Patterns
-
-### Multiple Record Types
-
-```typescript
-const a = await dns.resolve('example.com', 'A');
-const mx = await dns.resolve('example.com', 'MX');
-const txt = await dns.resolve('example.com', 'TXT');
-```
-
-### DNS-over-HTTPS
-
-```typescript
-const resolver = dns.createResolver({
-  type: 'doh',
-  server: 'https://1.1.1.1/dns-query'
-});
-
-await resolver.resolve('example.com', 'A');
-```
-
-### With Caching
-
-```typescript
-const resolver = dns.createResolver({
-  cache: { enabled: true, maxSize: 1000 }
-});
-
-await resolver.resolve('example.com', 'A');
-```
-
-### Reverse Lookup
-
-```typescript
-const hostname = await dns.reverse('8.8.8.8');
-console.log(hostname); // 'dns.google'
-```
+Every resolver has a kernel (`resolver.kernel`) with the core plugins `query-builder`, `resolver-chain`
+and `record-parser`. A failed lookup emits one `error` kernel event (after retries). Optional plugins:
+`metrics` and `logger` observe a resolver when registered with `resolver.kernel.use(plugin)`; `cache`,
+`doh`, `dnssec` and `retry` are standalone helpers on a kernel and do not change how a resolver resolves
+(`validateDnssec()` always returns `secure: false`).
 
 ## Errors
 
-| Code | Meaning | Solution |
-|------|---------|----------|
-| `NXDOMAIN` | Domain does not exist | Check domain spelling |
-| `TIMEOUT` | Query timed out | Increase timeout or check connectivity |
-| `SERVFAIL` | Server failed to respond | Try different resolver |
-| `DNSSEC_INVALID` | DNSSEC validation failed | Check domain DNSSEC config |
+`DnsError` with `code` (`DnsErrorCode`), `domain` and `recordType`:
+
+| Code | Meaning |
+|------|---------|
+| `NXDOMAIN` | The name does not exist |
+| `SERVFAIL` | The server failed to answer |
+| `TIMEOUT` | No answer within `timeout` (including time queued for `maxConcurrent`) |
+| `NETWORK_ERROR` | Socket or HTTP failure |
+| `INVALID_QUERY` | Invalid name or unsupported record type |
+| `DNSSEC_INVALID` | `requireValid` and the answer is not authenticated |
+| `ABORTED` | Cancelled through `signal` |
+| `DESTROYED` | The resolver was destroyed |
+| `NOT_SUPPORTED` | UDP/TCP requested in the browser build |
+| `UNKNOWN` | Other RCODEs (REFUSED, FORMERR, ...) and malformed answers |
 
 ## Record Types
 
-- `A` - IPv4 address
-- `AAAA` - IPv6 address
-- `MX` - Mail server
-- `TXT` - Text record
-- `CNAME` - Alias
-- `NS` - Nameserver
-- `SRV` - Service record
-- `SOA` - Zone authority
-- `CAA` - Certificate authority
+- `A` - IPv4 address (`string`)
+- `AAAA` - IPv6 address (`string`)
+- `MX` - Mail server (`{ priority, exchange }`)
+- `TXT` - Text record (`string`, multi-string records joined)
+- `CNAME` - Alias (`string`)
+- `NS` - Nameserver (`string`)
+- `SRV` - Service record (`{ priority, weight, port, target }`)
+- `PTR` - Reverse DNS (`string`)
+- `SOA` - Zone authority (`{ nsname, hostmaster, serial, refresh, retry, expire, minttl }`)
+- `CAA` - Certificate authority authorization (`{ critical, tag, value }`)
 
 ## Links
 
 - Docs: https://dns.oxog.dev
-- GitHub: https://github.com/ersinkoc/dns
+- GitHub: https://github.com/ersinkoc/Dns
+- npm: https://www.npmjs.com/package/@oxog/dns

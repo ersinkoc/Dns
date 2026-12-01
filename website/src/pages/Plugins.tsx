@@ -92,7 +92,7 @@ kernel.use(cachePlugin);
 
 cacheSet(kernel, 'example.com:A', ['93.184.216.34'], 300); // TTL in seconds
 console.log(cacheGet(kernel, 'example.com:A')); // ['93.184.216.34']
-console.log(cacheGetStats(kernel)); // { hits, misses, evictions, size }`,
+console.log(cacheGetStats(kernel)); // { hits: 1, misses: 0, evictions: 0, size: 1 }`,
   },
   {
     name: 'doh',

@@ -1,7 +1,8 @@
 /**
  * @oxog/dns
  *
- * Zero-dependency DNS lookup library with DNS-over-HTTPS, caching, and DNSSEC validation.
+ * Zero-dependency DNS resolver for Node.js and browsers: UDP, TCP and DNS-over-HTTPS,
+ * with caching, retries and failover.
  *
  * @example
  * ```typescript
@@ -184,7 +185,9 @@ export interface DefaultDns {
 /**
  * Default DNS resolver instance.
  *
- * Uses system DNS settings with sensible defaults.
+ * Does not read the system resolver configuration: it queries 8.8.8.8 and
+ * 1.1.1.1 over UDP (Node.js), or https://1.1.1.1/dns-query over DNS-over-HTTPS
+ * in the browser build.
  *
  * @example
  * ```typescript

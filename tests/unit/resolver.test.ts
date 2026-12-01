@@ -391,7 +391,8 @@ describe('DnsResolver', () => {
       };
 
       const stats = resolver.getStats();
-      expect(stats.averageDuration).toBe(500);
+      // totalDuration is summed over successful queries only
+      expect(stats.averageDuration).toBe(625);
     });
 
     it('should return zero average when no queries', () => {

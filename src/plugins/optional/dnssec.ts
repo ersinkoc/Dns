@@ -1,7 +1,8 @@
 /**
  * DNSSEC Plugin
  *
- * DNSSEC signature validation for secure DNS lookups.
+ * DNSSEC helpers. Signatures are not verified: `validateDnssec()` always
+ * returns `secure: false`; a resolver reports the upstream AD flag instead.
  *
  * @module
  */
@@ -58,7 +59,8 @@ const ROOT_TRUST_ANCHORS = [
 /**
  * DNSSEC plugin.
  *
- * Provides DNSSEC validation for DNS responses.
+ * Stores DNSSEC settings and trust anchors on a kernel. It does not verify
+ * signatures (see `validateDnssec()`).
  *
  * @example
  * ```typescript
