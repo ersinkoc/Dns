@@ -351,6 +351,9 @@ export function getMetricsSummary(
       summary[name] = stats;
     } else {
       const metrics = getMetrics(kernel, name);
+      // getMetricStats only returns undefined for an empty series, so the
+      // reducer below never runs
+      /* v8 ignore next */
       summary[name] = { count: metrics.length, sum: metrics.reduce((a, b) => a + b.value, 0) };
     }
   }

@@ -197,6 +197,36 @@ describe('DnsKernel', () => {
       // Verify listeners were removed
       // Note: This depends on the implementation
     });
+
+    it('should keep listeners that belong to other plugins or to no plugin', async () => {
+      const calls: string[] = [];
+      const own = () => {
+        calls.push('own');
+      };
+      Object.assign(own, { plugin: 'leaving-plugin' });
+      const other = () => {
+        calls.push('other');
+      };
+      Object.assign(other, { plugin: 'staying-plugin' });
+      const anonymous = () => {
+        calls.push('anonymous');
+      };
+
+      kernel.use({
+        name: 'leaving-plugin',
+        version: '1.0.0',
+        install: (k: DnsKernel) => {
+          k.on('test-event' as KernelEvent, own);
+        },
+      });
+      kernel.on('test-event' as KernelEvent, other);
+      kernel.on('test-event' as KernelEvent, anonymous);
+
+      kernel.unregister('leaving-plugin');
+      await kernel.emit('test-event' as KernelEvent);
+
+      expect(calls.sort()).toEqual(['anonymous', 'other']);
+    });
   });
 
   describe('has', () => {
@@ -345,6 +375,23 @@ describe('DnsKernel', () => {
       await kernel.destroy();
       expect(destroyed1).toBe(true);
       expect(destroyed2).toBe(true);
+    });
+
+    it('should skip plugins without onDestroy', async () => {
+      let destroyed = false;
+      kernel.use({ name: 'no-destroy', version: '1.0.0', install: () => {} });
+      kernel.use({
+        name: 'with-destroy',
+        version: '1.0.0',
+        install: () => {},
+        onDestroy: () => {
+          destroyed = true;
+        },
+      });
+
+      await expect(kernel.destroy()).resolves.toBeUndefined();
+      expect(destroyed).toBe(true);
+      expect(kernel.has('no-destroy')).toBe(false);
     });
   });
 

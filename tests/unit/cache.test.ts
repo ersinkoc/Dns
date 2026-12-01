@@ -783,3 +783,48 @@ describe('Cache Edge Cases', () => {
     expect(entry!.expiresAt).toBeLessThanOrEqual(expectedExpiresAt + 100);
   });
 });
+
+describe('Cache entries missing from the access order', () => {
+  // Entries inserted straight into the cache map (as the tests above do) are not
+  // in the LRU access order; hits, inserts and cleaning must still work.
+  const records = [{ type: 'A', data: '1.2.3.4' }];
+
+  it('should serve a hit for an entry that is not in the access order', async () => {
+    const kernel = new DnsKernel({ cache: true });
+    kernel.use(cachePlugin);
+    const cache = kernel.getState('cache') as Map<string, { value: unknown[]; createdAt: number; expiresAt: number }>;
+    cache.set('stray.com:A', { value: records, createdAt: Date.now(), expiresAt: Date.now() + 60_000 });
+
+    const hit = vi.fn();
+    kernel.on('cache-hit', hit);
+    await kernel.emit('query', { query: { name: 'stray.com', type: 'A' } });
+
+    expect(hit).toHaveBeenCalledWith({ key: 'stray.com:A', value: records });
+    expect(kernel.getState('accessOrder')).toEqual(['stray.com:A']);
+    expect(cacheGetStats(kernel).hits).toBe(1);
+  });
+
+  it('should clean an expired entry that is not in the access order', () => {
+    const kernel = new DnsKernel({ cache: true });
+    kernel.use(cachePlugin);
+    const cache = kernel.getState('cache') as Map<string, { value: unknown[]; createdAt: number; expiresAt: number }>;
+    cache.set('old.com:A', { value: records, createdAt: Date.now() - 2000, expiresAt: Date.now() - 1000 });
+    cacheSet(kernel, 'kept.com:A', records, 3600);
+
+    expect(cacheClean(kernel)).toBe(1);
+    expect(cache.has('old.com:A')).toBe(false);
+    expect(kernel.getState('accessOrder')).toEqual(['kept.com:A']);
+  });
+
+  it('should not count an eviction when a full cache has an empty access order', async () => {
+    const kernel = new DnsKernel({ cache: { enabled: true, maxSize: 1 } });
+    kernel.use(cachePlugin);
+    const cache = kernel.getState('cache') as Map<string, { value: unknown[]; createdAt: number; expiresAt: number }>;
+    cache.set('stray.com:A', { value: records, createdAt: Date.now(), expiresAt: Date.now() + 60_000 });
+
+    await kernel.emit('parsed-response', { query: { name: 'new.com', type: 'A' }, records, ttl: 3600 });
+
+    expect(cacheGetStats(kernel).evictions).toBe(0);
+    expect(cache.has('new.com:A')).toBe(true);
+  });
+});

@@ -2,9 +2,28 @@
  * DNS-over-HTTPS (DoH) plugin tests
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { DnsKernel } from '../../src/kernel.js';
 import { dohPlugin, dohQuery, dohQueryGet, dohSetServer, dohGetServer, dohSetHeader, dohGetConfig } from '../../src/plugins/optional/doh.js';
+
+// A fetch that never answers on its own: it only settles when its signal aborts
+function hangingFetch() {
+  return vi.spyOn(global, 'fetch').mockImplementation(
+    (_input, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init!.signal!.addEventListener('abort', () => {
+          const error = new Error('This operation was aborted');
+          error.name = 'AbortError';
+          reject(error);
+        });
+      }),
+  );
+}
+
+// Each test spies on fetch afresh; restore so mock.calls never leak between tests
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('DoH Plugin', () => {
   let kernel: DnsKernel;
@@ -204,6 +223,14 @@ describe('dohQuery function', () => {
     await expect(dohQuery(kernel, queryBuffer)).rejects.toThrow('DoH request timed out');
   });
 
+  it('should abort a POST request that outlasts the timeout', async () => {
+    const fetchSpy = hangingFetch();
+
+    const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
+    await expect(dohQuery(kernel, queryBuffer, { timeout: 5 })).rejects.toThrow('DoH request timed out after 5ms');
+    expect(fetchSpy.mock.calls[0]![1]!.signal!.aborted).toBe(true);
+  });
+
   it('should rethrow non-abort errors', async () => {
     const networkError = new Error('Network error');
     vi.spyOn(global, 'fetch').mockRejectedValueOnce(networkError);
@@ -283,6 +310,14 @@ describe('dohQueryGet function', () => {
 
     const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
     await expect(dohQueryGet(kernel, queryBuffer)).rejects.toThrow('DoH request timed out');
+  });
+
+  it('should abort a GET request that outlasts the timeout', async () => {
+    const fetchSpy = hangingFetch();
+
+    const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
+    await expect(dohQueryGet(kernel, queryBuffer, { timeout: 5 })).rejects.toThrow('DoH request timed out after 5ms');
+    expect(fetchSpy.mock.calls[0]![1]!.signal!.aborted).toBe(true);
   });
 
   it('should rethrow non-abort errors', async () => {
