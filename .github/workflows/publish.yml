@@ -8,7 +8,8 @@
 # Release: bump "version" in package.json and CHANGELOG.md on the default
 # branch, push, then push the matching tag:
 #   git tag v1.2.3 && git push origin v1.2.3
-# A failed run can be retried from the Actions tab on the same tag.
+# A failed run can be retried from the Actions tab on the same tag. A version
+# that is already on npm (published from a maintainer machine) is skipped.
 name: Publish
 
 on:
@@ -69,9 +70,25 @@ jobs:
           # Trusted Publishing needs npm >= 11.5.1, bundled with Node 24
           node-version: '24.x'
           registry-url: https://registry.npmjs.org
-      - run: npm ci
-      - run: npm run build
+      - name: Skip versions that are already on npm
+        id: registry
+        shell: bash
+        run: |
+          # A release published from a maintainer machine before its tag was
+          # pushed is left alone; the run succeeds without publishing.
+          spec="$(node -p 'const p = require("./package.json"); p.name + "@" + p.version')"
+          if npm view "$spec" version >/dev/null 2>&1; then
+            echo "::notice::$spec is already on npm; nothing to publish."
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.registry.outputs.published == 'false'
+        run: npm ci
+      - if: steps.registry.outputs.published == 'false'
+        run: npm run build
       - name: Pack and publish the built archive
+        if: steps.registry.outputs.published == 'false'
         shell: bash
         run: |
           pack_dir="$(mktemp -d)"
