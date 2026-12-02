@@ -418,7 +418,8 @@ export interface ServerAddress {
  *
  * Accepts an IPv4 address, IPv6 address or hostname, optionally followed by a
  * port (`1.1.1.1:53`, `[2606:4700:4700::1111]:53`, `dns.google:53`).
- * IPv6 addresses with a port must use brackets.
+ * IPv6 addresses with a port must use brackets. All-numeric names that are not
+ * IPv4 addresses (`1.2.3`, `8.8.8.08`) are invalid.
  *
  * @param server - Server specification
  * @returns Parsed address, or `undefined` if invalid
@@ -450,6 +451,10 @@ export function parseServerAddress(server: string): ServerAddress | undefined {
   if (port < 1 || port > 65535) return undefined;
   if (isValidIPv4(host)) return { host, port, family: 4 };
   if (isValidIPv6(host)) return { host, port, family: 6 };
+  // All-numeric names that are not IPv4 addresses ('8.8.8.08', '1.2.3',
+  // '127.1') would reach getaddrinfo, which reads them as inet_aton shorthand
+  // or octal addresses: reject them
+  if (/^[\d.]+$/.test(host)) return undefined;
   if (isValidDomain(host)) return { host, port, family: 0 };
   return undefined;
 }

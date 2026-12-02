@@ -97,7 +97,7 @@ console.log(cacheGetStats(kernel)); // { hits: 1, misses: 0, evictions: 0, size:
   {
     name: 'doh',
     description:
-      'Low-level DNS-over-HTTPS helpers (POST and GET) that send a wire-format query you built. Resolvers do not need it: use type: \'doh\'.',
+      'Low-level DNS-over-HTTPS helpers (POST and GET) that send a wire-format query you built, with the same response checks and DnsErrors as resolvers. Resolvers do not need it: use type: \'doh\'.',
     code: `import { createKernel, encodeQuery, decodeResponse } from '@oxog/dns';
 import { dohPlugin, dohQuery } from '@oxog/dns/plugins';
 
@@ -123,7 +123,7 @@ console.log(await validateDnssec(kernel, 'example.com'));
   {
     name: 'retry',
     description:
-      'A generic withRetry() helper using the kernel retry settings. Resolvers already retry on their own (retries, retryDelay, retryBackoff).',
+      'A generic withRetry() helper using the kernel retry settings (delays capped at 30 s). Resolvers already retry on their own (retries, retryDelay, retryBackoff); the plugin does not retry failed lookups (that old behaviour is deprecated and only warns once).',
     code: `import { createKernel } from '@oxog/dns';
 import { retryPlugin, withRetry } from '@oxog/dns/plugins';
 

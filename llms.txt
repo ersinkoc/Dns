@@ -47,7 +47,7 @@ Query options: `timeout`, `noCache`, `dnssec`, `sortSrv`, `signal` (`AbortSignal
 
 Resolver options (defaults): `servers` (`['8.8.8.8', '1.1.1.1']`, `host`, `host:port`, `[ipv6]:port`),
 `type` (`'udp'`; `'doh'` in the browser build; or `'tcp'`), `server` (DoH URL, `'https://1.1.1.1/dns-query'`),
-`timeout` (5000 ms per attempt), `retries` (2), `retryDelay` (100), `retryBackoff` (`'exponential'`),
+`timeout` (5000 ms per attempt), `retries` (2), `retryDelay` (100, each delay capped at 30 s), `retryBackoff` (`'exponential'`),
 `cache` (off; `true` or `{ enabled, maxSize: 1000, respectTtl: true, minTtl, maxTtl }`),
 `dnssec` (off; `true` or `{ enabled, requireValid }`), `rotationStrategy` (`'failover'`, `'round-robin'`, `'random'`),
 `healthCheck` (off; `true` = every 30 s, or `{ interval, name, type, timeout }`), `maxConcurrent` (`Infinity`).
@@ -70,7 +70,11 @@ Every resolver has a kernel (`resolver.kernel`) with the core plugins `query-bui
 and `record-parser`. A failed lookup emits one `error` kernel event (after retries). Optional plugins:
 `metrics` and `logger` observe a resolver when registered with `resolver.kernel.use(plugin)`; `cache`,
 `doh`, `dnssec` and `retry` are standalone helpers on a kernel and do not change how a resolver resolves
-(`validateDnssec()` always returns `secure: false`).
+(`validateDnssec()` always returns `secure: false`). `dohQuery()`/`dohQueryGet()` use the resolver's DoH
+transport (same response checks and `DnsError`s). `retryPlugin` does not retry failed lookups (its old
+reaction to `error` events is deprecated: it now only warns once); use the `retries` option or `withRetry()`.
+DoH answers must be `application/dns-message` and at most 65,535 bytes. All-numeric server names that
+are not IPv4 addresses (`1.2.3`, `8.8.8.08`) are invalid.
 
 ## Errors
 

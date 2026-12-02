@@ -7,12 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- DNS-over-HTTPS answers must have `Content-Type: application/dns-message` (RFC 8484; parameters and letter case are ignored) and be at most 65,535 bytes, the largest DNS message. Other answers fail with `NETWORK_ERROR`; an oversized body is cancelled as soon as it passes the limit instead of being read to the end.
+- `dohQuery()` and `dohQueryGet()` (`@oxog/dns/plugins`) now use the resolver's DoH transport: the answer must match the query (ID and question), pass the checks above, and errors are `DnsError`s (`NETWORK_ERROR`, `TIMEOUT` "Query timed out after …ms: name type", `ABORTED` through the new `options.signal`, `INVALID_QUERY` for a buffer that is not a DNS query) instead of plain `Error`s ("DoH request timed out after …ms"). `dohQueryGet()` also sends the headers set with `dohSetHeader()` (except `Content-Type`).
+- Retry delays (the resolver's `retryDelay`/`retryBackoff`, and `calculateDelay()`/`withRetry()` of the retry plugin) are capped at 30 s.
+- All-numeric server names that are not IPv4 addresses (`1.2.3`, `127.1`, `8.8.8.08`) are rejected as invalid servers. They used to reach the system resolver, which reads them as IPv4 shorthand (`127.1` is `127.0.0.1`).
+
+### Deprecated
+
+- `retryPlugin` reacting to kernel `error` events. It never retried anything: the event comes after a lookup has failed and cannot re-run it, so the plugin emitted a `retry` event for a retry that never happened. It now ignores `error` events and warns once per kernel. Use the resolver's `retries`, `retryDelay` and `retryBackoff` options, or `withRetry()` for your own calls. The plugin itself stays (it holds the settings `withRetry()` uses).
+
 ### Fixed
 
 - After a truncated (TC) UDP answer, the TCP retry got the full `timeout` again, so one attempt could take almost twice `timeout`. The TCP retry now only gets the time that is left (also for `healthCheck()` probes).
 - IPv4 addresses with leading zeros (`192.168.001.010`, `8.8.8.08`) were accepted: `reverse()`/`reverseAll()`/`ipToReverse()` queried a name no zone contains (`010.001.168.192.in-addr.arpa`) and such strings were used as IPv4 server addresses. `isValidIPv4()` (and `isValidIP()`, `isValidHost()`, `ipv4ToReverse()`) now reject them, like Node's `net.isIPv4()`.
 - MX, SRV, SOA, CNAME, NS and PTR records whose data was shorter than their contents were completed with bytes of the following record (for example an MX record without an exchange name returned the next record's owner name). Such responses are now rejected as malformed (`UNKNOWN`, "Malformed DNS response", retried like other malformed answers).
 - Names in responses were not checked against the DNS limits: `decodeName()` accepted names longer than 255 octets and the reserved label types (length bytes `0x40`–`0xBF`), and followed any number of compression pointers, so a hostile 64 KiB response could expand into tens of megabytes of names. Such responses are now rejected as malformed.
+- `dohQueryGet()` appended `?dns=` to a server URL that already had a query string (`…/dns-query?ct=1?dns=…`); it now appends `&dns=`.
+- Large retry delays (for example `retryDelay` above about 24.8 days, or many `retries` with exponential backoff) exceeded the `setTimeout` limit, so Node fired the timer after 1 ms and retried at once.
 
 ## [1.3.1] - 2026-12-02
 

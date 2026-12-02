@@ -225,6 +225,11 @@ describe('server address parsing', () => {
       '[1.2.3.4]:53',
       '[::1]:x',
       'a..b',
+      // all-numeric but not IPv4: getaddrinfo would read them as inet_aton shorthand
+      '8.8.8.08',
+      '1.2.3',
+      '127.1:53',
+      '1234',
       42 as unknown as string,
     ]) {
       expect(parseServerAddress(bad), String(bad)).toBeUndefined();

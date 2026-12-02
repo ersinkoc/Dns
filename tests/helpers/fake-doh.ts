@@ -18,7 +18,12 @@ export interface FakeDoh {
 /** Start a DNS-over-HTTPS endpoint (plain HTTP on loopback). */
 export async function startFakeDoh(
   handler: Handler,
-  options: { status?: number; mangle?: (body: Buffer) => Buffer; hang?: boolean } = {}
+  options: {
+    status?: number;
+    mangle?: (body: Buffer) => Buffer;
+    hang?: boolean;
+    contentType?: string;
+  } = {}
 ): Promise<FakeDoh> {
   const requests: FakeDoh['requests'] = [];
   const server = http.createServer((req, res) => {
@@ -36,9 +41,17 @@ export async function startFakeDoh(
         res.end();
         return;
       }
-      const q = parseQuestion(Buffer.concat(chunks), 'doh');
+      // POST: the query is the body; GET: base64url in the `dns` parameter
+      const raw =
+        req.method === 'GET'
+          ? Buffer.from(
+              new URL(req.url ?? '', 'http://localhost').searchParams.get('dns') ?? '',
+              'base64url'
+            )
+          : Buffer.concat(chunks);
+      const q = parseQuestion(raw, 'doh');
       const body = buildReply(q, await handler(q));
-      res.writeHead(200, { 'content-type': 'application/dns-message' });
+      res.writeHead(200, { 'content-type': options.contentType ?? 'application/dns-message' });
       res.end(options.mangle ? options.mangle(body) : body);
     });
   });

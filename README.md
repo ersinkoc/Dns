@@ -99,6 +99,9 @@ const googleResolver = createResolver({
 await resolver.resolve('example.com', 'A');
 ```
 
+DoH answers must be `Content-Type: application/dns-message` and at most 65,535 bytes
+(the largest DNS message); anything else fails with `NETWORK_ERROR`.
+
 ## Caching
 
 ```typescript
@@ -340,7 +343,7 @@ const resolver = dns.createResolver({
 | `type` | `'udp'` (`'doh'` in the browser build) | `'udp'`, `'tcp'` or `'doh'` |
 | `server` | `'https://1.1.1.1/dns-query'` | DoH endpoint |
 | `timeout` | `5000` | Per-attempt timeout in ms |
-| `retries` / `retryDelay` / `retryBackoff` | `2` / `100` / `'exponential'` | Retry policy |
+| `retries` / `retryDelay` / `retryBackoff` | `2` / `100` / `'exponential'` | Retry policy (each delay is capped at 30 s) |
 | `cache` | `false` | `true` or `{ enabled, maxSize, respectTtl, minTtl, maxTtl }` |
 | `dnssec` | `false` | `true` or `{ enabled, requireValid }` |
 | `rotationStrategy` | `'failover'` | `'failover'`, `'round-robin'` or `'random'` |

@@ -11,7 +11,7 @@
 
 import type { RecordType } from '../types.js';
 import { DnsError } from '../errors.js';
-import { asBuffer, latin1, readU16 } from '../utils/bytes.js';
+import { asBuffer, base64Url, concatBytes, latin1, readU16 } from '../utils/bytes.js';
 
 /** QR (response) flag. @internal */
 export const FLAG_QR = 0x8000;
@@ -19,6 +19,26 @@ export const FLAG_QR = 0x8000;
 export const FLAG_TC = 0x0200;
 /** AD (authenticated data) flag. @internal */
 export const FLAG_AD = 0x0020;
+
+/**
+ * Largest DNS message (RFC 1035 section 4.2.2 length prefix, RFC 8484
+ * section 6): larger DoH bodies are rejected.
+ *
+ * @internal
+ */
+export const MAX_DNS_MESSAGE = 65_535;
+
+/**
+ * Upper bound of a retry delay (ms): keeps exponential backoff with many
+ * retries finite and below the `setTimeout` limit (2^31 - 1 ms), above which
+ * timers fire at once.
+ *
+ * @internal
+ */
+export const MAX_RETRY_DELAY = 30_000;
+
+/** Media type of DoH requests and responses (RFC 8484 section 6). @internal */
+const DNS_MESSAGE = 'application/dns-message';
 
 /**
  * Context of one network exchange.
@@ -110,18 +130,97 @@ export function sleep(ms: number, ctx?: QueryContext): Promise<void> {
 }
 
 /**
- * Send a query with DNS-over-HTTPS (RFC 8484, POST). Needs only `fetch`,
- * `AbortController` and `Uint8Array`, so it also works in browsers.
+ * How to send a DoH request.
+ *
+ * @internal
+ */
+export interface DohRequest {
+  /** `POST` (default; query as the body) or `GET` (query in the `dns` parameter) */
+  method?: 'POST' | 'GET';
+  /** Extra request headers (`Accept`, and `Content-Type` for POST, are always set) */
+  headers?: Record<string, string>;
+}
+
+/**
+ * URL of a DoH GET request: `url` plus the `dns` parameter (base64url, RFC
+ * 8484 section 4.1), appended with `&` when `url` already has a query.
+ *
+ * @internal
+ */
+export function dohGetUrl(url: string, query: Uint8Array): string {
+  const separator = !url.includes('?') ? '?' : /[?&]$/.test(url) ? '' : '&';
+  return `${url}${separator}dns=${base64Url(query)}`;
+}
+
+/**
+ * Request headers: the caller's extra headers, then the DoH media type
+ * (`Content-Type` only for POST, which has a body).
+ *
+ * @internal
+ */
+function dohHeaders(method: 'POST' | 'GET', extra: Record<string, string> = {}) {
+  const headers: Record<string, string> = {};
+  for (const [name, value] of Object.entries(extra)) {
+    const lower = name.toLowerCase();
+    if (lower !== 'accept' && lower !== 'content-type') headers[name] = value;
+  }
+  headers.Accept = DNS_MESSAGE;
+  if (method === 'POST') headers['Content-Type'] = DNS_MESSAGE;
+  return headers;
+}
+
+/**
+ * Read a DoH response body of at most `MAX_DNS_MESSAGE` bytes. A larger
+ * body is cancelled as soon as the limit is passed instead of being buffered.
+ *
+ * @internal
+ */
+async function readDohBody(response: Response, ctx: QueryContext): Promise<Uint8Array> {
+  const tooLarge = () =>
+    DnsError.networkError(
+      ctx.domain,
+      new Error(`DoH response is larger than ${MAX_DNS_MESSAGE} bytes`)
+    );
+  const body = response.body;
+  if (!body) {
+    // fetch implementations without streams
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length > MAX_DNS_MESSAGE) throw tooLarge();
+    return bytes;
+  }
+  const reader = (body as ReadableStream<Uint8Array>).getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return concatBytes(chunks);
+    size += value.length;
+    if (size > MAX_DNS_MESSAGE) {
+      reader.cancel().catch(() => undefined);
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+}
+
+/**
+ * Send a query with DNS-over-HTTPS (RFC 8484, POST or GET). Needs only
+ * `fetch`, `AbortController` and `Uint8Array`, so it also works in browsers.
+ *
+ * The response must be a 2xx with `Content-Type: application/dns-message`,
+ * at most 65,535 bytes, answering `query` (same ID and question).
  *
  * @internal
  */
 export async function dohExchange(
   url: string,
   query: Uint8Array,
-  ctx: QueryContext
+  ctx: QueryContext,
+  request: DohRequest = {}
 ): Promise<Buffer> {
   if (ctx.signal?.aborted) throw cancelReason(ctx.signal, ctx);
 
+  const method = request.method ?? 'POST';
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -131,13 +230,10 @@ export async function dohExchange(
   const remove = onCancel(ctx.signal, () => controller.abort());
 
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/dns-message',
-        'Content-Type': 'application/dns-message',
-      },
-      body: query,
+    const response = await fetch(method === 'GET' ? dohGetUrl(url, query) : url, {
+      method,
+      headers: dohHeaders(method, request.headers),
+      ...(method === 'POST' ? { body: query } : {}),
       signal: controller.signal,
     });
 
@@ -148,7 +244,17 @@ export async function dohExchange(
       );
     }
 
-    const msg = asBuffer(new Uint8Array(await response.arrayBuffer()));
+    // RFC 8484 section 4.2.1; parameters (e.g. charset) and case are ignored
+    const contentType = response.headers.get('content-type') ?? '';
+    if (contentType.split(';')[0]!.trim().toLowerCase() !== DNS_MESSAGE) {
+      response.body?.cancel().catch(() => undefined);
+      throw DnsError.networkError(
+        ctx.domain,
+        new Error(`DoH response has content-type "${contentType}" instead of "${DNS_MESSAGE}"`)
+      );
+    }
+
+    const msg = asBuffer(await readDohBody(response, ctx));
     if (!isResponseTo(msg, query)) {
       throw DnsError.networkError(ctx.domain, new Error('DoH response does not match the query'));
     }

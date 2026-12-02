@@ -44,6 +44,7 @@ import {
   dohQuery,
   dohQueryGet,
   dohPlugin,
+  dohSetServer,
   queryBuilderPlugin,
   buildQueryWithKernel,
 } from '../../src/plugins/index.js';
@@ -179,21 +180,38 @@ describe('browser build: DNS-over-HTTPS without Buffer', () => {
     const post = await dohQuery(kernel, query);
     expect(post.constructor).toBe(Uint8Array);
     expect(decodeResponse(post).answers).toHaveLength(1);
-    // GET: the query is base64url-encoded without Buffer
+    // GET: the query is base64url-encoded without Buffer, `dns=` appended to an existing query
     const urls: string[] = [];
-    vi.stubGlobal('fetch', async (url: string) => {
+    vi.stubGlobal('fetch', (url: string, init: Parameters<typeof httpFetch>[1]) => {
       urls.push(url);
-      return {
-        ok: true,
-        status: 200,
-        statusText: 'OK',
-        arrayBuffer: async () => Uint8Array.from([1, 2]).buffer,
-      };
+      return httpFetch(url, init);
     });
-    const get = await dohQueryGet(kernel, Uint8Array.from([0xfb, 0xff, 0x00]) as Buffer);
+    dohSetServer(kernel, `${doh.url}?x=1`);
+    const getQuery = encodeQuery(0xfbff, 'example.com', 'A');
+    const get = await dohQueryGet(kernel, getQuery);
     expect(get.constructor).toBe(Uint8Array);
-    expect([...get]).toEqual([1, 2]);
-    expect(urls).toEqual([`${doh.url}?dns=-_8A`]);
+    expect(decodeResponse(get).id).toBe(0xfbff);
+    expect(urls).toEqual([`${doh.url}?x=1&dns=-_8BAAABAAAAAAAAB2V4YW1wbGUDY29tAAABAAE`]);
+  });
+
+  it('checks size and content type with fetch implementations without body streams', async () => {
+    const big = await startFakeDoh(answers, {
+      mangle: (b) => new Uint8Array([...b, ...new Uint8Array(70_000)]) as typeof b,
+    });
+    const html = await startFakeDoh(answers, { contentType: 'text/html' });
+    try {
+      const tooBig = await createResolver({ type: 'doh', server: big.url, retries: 0 })
+        .resolve('example.com', 'A')
+        .catch((e: unknown) => e as DnsError);
+      expect((tooBig as DnsError).message).toContain('larger than 65535 bytes');
+      const wrongType = await createResolver({ type: 'doh', server: html.url, retries: 0 })
+        .resolve('example.com', 'A')
+        .catch((e: unknown) => e as DnsError);
+      expect((wrongType as DnsError).message).toContain('content-type "text/html"');
+    } finally {
+      await big.close();
+      await html.close();
+    }
   });
 
   it('builds queries with buildQueryWithKernel (regression: used Buffer#writeUInt16BE)', () => {

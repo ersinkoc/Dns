@@ -521,6 +521,20 @@ describe('resolver transports', () => {
     }
   }, 2000);
 
+  it('caps the retry delay at 30 s', async () => {
+    const s = await dnsServer(() => ({ rcode: 2 }));
+    const r = resolverFor([s.server], { retries: 1, retryDelay: 3e9, retryBackoff: 'constant' });
+    const delays: number[] = [];
+    r.kernel.on('retry', (e) => void delays.push((e as { delay: number }).delay));
+    const pending = rejection(r.resolve('example.com', 'A'));
+    await vi.waitFor(() => expect(delays).toHaveLength(1));
+    // 3e9 ms is beyond setTimeout's limit and used to fire after 1 ms
+    expect(delays).toEqual([30_000]);
+    expect(s.queries).toHaveLength(1);
+    await r.destroy();
+    expect((await pending).code).toBe(DnsErrorCode.DESTROYED);
+  });
+
   it("uses TCP when type is 'tcp' (including split frames and unrelated messages)", async () => {
     const s = await dnsServer((q) => {
       const unrelated = Buffer.from(q.raw);
@@ -601,6 +615,71 @@ describe('resolver transports', () => {
     const r4 = createResolver({ type: 'doh', server: bad.url, retries: 0 });
     expect((await rejection(r4.resolve('example.com', 'A'))).cause?.message).toBe('boom');
     await Promise.all([r1, r2, r3, r4].map((r) => r.destroy()));
+  });
+
+  it('rejects DoH bodies over 65,535 bytes without reading them whole', async () => {
+    const big = await dohServer(answersFor, {
+      mangle: (b) => Buffer.concat([b, Buffer.alloc(70_000)]),
+    });
+    const r = resolverFor([], { type: 'doh', server: big.url });
+    const err = await rejection(r.resolve('example.com', 'A'));
+    expect(err.code).toBe(DnsErrorCode.NETWORK_ERROR);
+    expect(err.message).toContain('larger than 65535 bytes');
+
+    // An endless body is cancelled after the limit (a failing cancel() is ignored)
+    let pulls = 0;
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull: (controller) => {
+            pulls++;
+            controller.enqueue(new Uint8Array(16_384));
+          },
+          cancel: () => {
+            throw new Error('cancel failed');
+          },
+        }),
+        { headers: { 'content-type': 'application/dns-message' } }
+      )
+    );
+    expect((await rejection(r.resolve('example.com', 'A'))).message).toContain('larger than');
+    expect(pulls).toBeLessThanOrEqual(6);
+  });
+
+  it('requires the application/dns-message content type from DoH servers', async () => {
+    const html = await dohServer(answersFor, { contentType: 'text/html' });
+    const err = await rejection(
+      resolverFor([], { type: 'doh', server: html.url }).resolve('example.com', 'A')
+    );
+    expect(err.code).toBe(DnsErrorCode.NETWORK_ERROR);
+    expect(err.message).toContain('content-type "text/html"');
+
+    const withParams = await dohServer(answersFor, {
+      contentType: 'Application/DNS-Message; charset=binary',
+    });
+    const res = await resolverFor([], { type: 'doh', server: withParams.url }).resolve(
+      'example.com',
+      'A'
+    );
+    expect(res.records).toEqual(['192.0.2.1', '192.0.2.2']);
+
+    // A body that cannot be cancelled is still rejected cleanly
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        new ReadableStream<Uint8Array>({
+          cancel: () => {
+            throw new Error('cancel failed');
+          },
+        }),
+        { headers: { 'content-type': 'text/plain' } }
+      )
+    );
+    const r = resolverFor([], { type: 'doh', server: html.url });
+    expect((await rejection(r.resolve('example.com', 'A'))).message).toContain('text/plain');
+
+    // No content type at all
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(new Uint8Array(12)));
+    expect((await rejection(r.resolve('example.com', 'A'))).message).toContain('content-type ""');
   });
 
   it('queries IPv6 servers over udp6', async (ctx) => {

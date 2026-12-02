@@ -32,6 +32,7 @@ import { parseRecords, getMinTtl, sortSRVRecords } from './parser.js';
 import {
   FLAG_AD,
   FLAG_TC,
+  MAX_RETRY_DELAY,
   cancelReason,
   dohExchange,
   sleep,
@@ -874,21 +875,25 @@ export class DnsResolver {
   }
 
   /**
-   * Delay before retry number `attempt` (0-based).
+   * Delay before retry number `attempt` (0-based), at most `MAX_RETRY_DELAY`.
    *
    * @internal
    */
   private _retryDelay(attempt: number): number {
     /* v8 ignore next */
     const base = Math.max(0, this._options.retryDelay ?? 100);
+    let delay: number;
     switch (this._options.retryBackoff) {
       case 'constant':
-        return base;
+        delay = base;
+        break;
       case 'linear':
-        return base * (attempt + 1);
+        delay = base * (attempt + 1);
+        break;
       default:
-        return base * 2 ** attempt;
+        delay = base * 2 ** attempt;
     }
+    return Math.min(delay, MAX_RETRY_DELAY);
   }
 
   /**

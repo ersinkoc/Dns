@@ -168,9 +168,9 @@ describe('Retry Counter Management', () => {
   });
 });
 
-describe('Retry Event Emission', () => {
+describe("Retry plugin and 'error' events (deprecated auto-retry)", () => {
   let kernel: DnsKernel;
-  let retryHandler: any;
+  let retryHandler: ReturnType<typeof vi.fn<(data: unknown) => void>>;
 
   beforeEach(() => {
     kernel = new DnsKernel({ retries: 2, retryDelay: 10 });
@@ -179,38 +179,15 @@ describe('Retry Event Emission', () => {
     kernel.use(retryPlugin);
   });
 
-  it('should emit retry event on error', async () => {
+  it("does not report retries for 'error' events and warns once", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await kernel.emit('error', new Error('Test error'));
-
-    // Wait for async retry logic
-    await sleep(50);
-
-    expect(retryHandler).toHaveBeenCalled();
-  });
-
-  it('should include retry data in event', async () => {
     await kernel.emit('error', new Error('Test error'));
-
-    // Wait for async retry logic
-    await sleep(50);
-
-    expect(retryHandler).toHaveBeenCalledWith(
-      expect.objectContaining({
-        attempt: expect.any(Number),
-        maxRetries: 2,
-        delay: expect.any(Number),
-        error: expect.any(Error),
-      })
-    );
-  });
-
-  it('should increment retry count', async () => {
+    expect(retryHandler).not.toHaveBeenCalled();
     expect(getRetryCount(kernel)).toBe(0);
-
-    await kernel.emit('error', new Error('Test error'));
-    await sleep(50);
-
-    expect(getRetryCount(kernel)).toBeGreaterThan(0);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![0]).toContain('does not retry failed lookups');
+    warn.mockRestore();
   });
 });
 
@@ -291,106 +268,11 @@ describe('With Retry Function', () => {
   });
 });
 
-describe('Retry Plugin Integration', () => {
-  let kernel: DnsKernel;
-
-  beforeEach(() => {
-    kernel = new DnsKernel({
-      retries: 2,
-      retryDelay: 10,
-      retryBackoff: 'exponential',
-    });
-  });
-
-  it('should work with exponential backoff', async () => {
-    kernel.use(retryPlugin);
-
-    const delays: number[] = [];
-    kernel.on('retry', (data: any) => {
-      delays.push(data.delay);
-    });
-
-    // Trigger multiple errors
-    await kernel.emit('error', new Error('Error 1'));
-    await sleep(50);
-
-    await kernel.emit('error', new Error('Error 2'));
-    await sleep(50);
-
-    expect(delays.length).toBeGreaterThan(0);
-  });
-
-  it('should work with linear backoff', async () => {
-    kernel = new DnsKernel({
-      retries: 2,
-      retryDelay: 10,
-      retryBackoff: 'linear',
-    });
-    kernel.use(retryPlugin);
-
-    const delays: number[] = [];
-    kernel.on('retry', (data: any) => {
-      delays.push(data.delay);
-    });
-
-    await kernel.emit('error', new Error('Error'));
-    await sleep(50);
-
-    expect(delays.length).toBeGreaterThan(0);
-  });
-
-  it('should work with constant backoff', async () => {
-    kernel = new DnsKernel({
-      retries: 2,
-      retryDelay: 10,
-      retryBackoff: 'constant',
-    });
-    kernel.use(retryPlugin);
-
-    const delays: number[] = [];
-    kernel.on('retry', (data: any) => {
-      delays.push(data.delay);
-    });
-
-    await kernel.emit('error', new Error('Error'));
-    await sleep(50);
-
-    expect(delays.length).toBeGreaterThan(0);
-    expect(delays[0]).toBe(10);
-  });
-});
-
 describe('Retry Plugin Edge Cases', () => {
   let kernel: DnsKernel;
 
   beforeEach(() => {
     kernel = new DnsKernel({ retries: 0, retryDelay: 0 });
-  });
-
-  it('should not retry when max retries is 0', async () => {
-    kernel.use(retryPlugin);
-
-    const retryHandler = vi.fn();
-    kernel.on('retry', retryHandler);
-
-    await kernel.emit('error', new Error('Error'));
-    await sleep(20);
-
-    // Should not emit retry event when max retries is 0
-    expect(retryHandler).not.toHaveBeenCalled();
-  });
-
-  it('should handle zero delay', async () => {
-    kernel.setState('retryDelay', 0);
-    kernel.use(retryPlugin);
-
-    const start = Date.now();
-    await kernel.emit('error', new Error('Error'));
-    await sleep(10);
-    const elapsed = Date.now() - start;
-
-    // Should complete quickly with zero delay
-    expect(elapsed).toBeLessThan(100);
   });
 
   it('should handle very high retry count', () => {
@@ -405,6 +287,17 @@ describe('Retry Plugin Edge Cases', () => {
     kernel.setState('retryDelay', 10000);
 
     expect(calculateDelay(kernel, 0)).toBe(10000);
+  });
+
+  it('caps delays at 30 s so timers never overflow', () => {
+    kernel.use(retryPlugin);
+    kernel.setState('retryDelay', 100);
+    expect(calculateDelay(kernel, 30)).toBe(30_000); // 100 * 2^30 uncapped
+    kernel.setState('backoff', 'linear');
+    expect(calculateDelay(kernel, 1_000)).toBe(30_000);
+    kernel.setState('backoff', 'constant');
+    kernel.setState('retryDelay', 3e9);
+    expect(calculateDelay(kernel, 0)).toBe(30_000);
   });
 });
 

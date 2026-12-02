@@ -13,6 +13,9 @@ import {
   dohSetHeader,
   dohGetConfig,
 } from '../../src/plugins/optional/doh.js';
+import { encodeQuery } from '../../src/core/wire.js';
+import { DnsError } from '../../src/errors.js';
+import { DnsErrorCode } from '../../src/types.js';
 
 // A fetch that never answers on its own: it only settles when its signal aborts
 function hangingFetch() {
@@ -186,85 +189,119 @@ describe('DoH Plugin Lifecycle', () => {
   });
 });
 
+// Answers the posted (or GET ?dns=) query like a DoH server: same ID and
+// question, QR set, no records
+function answeringFetch(
+  overrides: { status?: number; contentType?: string; idDelta?: number; extra?: number } = {}
+) {
+  return vi.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const query = init?.body
+      ? Buffer.from(init.body as Uint8Array)
+      : Buffer.from(new URL(url).searchParams.get('dns')!, 'base64url');
+    const reply = Buffer.concat([query, Buffer.alloc(overrides.extra ?? 0)]);
+    reply.writeUInt16BE((query.readUInt16BE(0) + (overrides.idDelta ?? 0)) & 0xffff, 0);
+    reply.writeUInt16BE(0x8180, 2);
+    return new Response(reply, {
+      status: overrides.status ?? 200,
+      headers: { 'Content-Type': overrides.contentType ?? 'application/dns-message' },
+    });
+  });
+}
+
 describe('dohQuery function', () => {
   let kernel: DnsKernel;
+  const query = encodeQuery(0x1234, 'example.com', 'A');
 
   beforeEach(() => {
     kernel = new DnsKernel({});
     kernel.use(dohPlugin);
   });
 
-  it('should send POST request to DoH server', async () => {
-    const mockResponse = new Response(new Uint8Array([0x00, 0x01, 0x02, 0x03]), {
-      status: 200,
-      headers: { 'Content-Type': 'application/dns-message' },
-    });
-    vi.spyOn(global, 'fetch').mockResolvedValueOnce(mockResponse);
+  it('should send POST request to DoH server and return the matching answer', async () => {
+    const fetchSpy = answeringFetch();
+    dohSetHeader(kernel, 'Authorization', 'Bearer x');
+    const result = await dohQuery(kernel, query);
 
-    const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
-    const result = await dohQuery(kernel, queryBuffer);
-
-    expect(fetch).toHaveBeenCalledWith(
+    expect(fetchSpy).toHaveBeenCalledWith(
       'https://1.1.1.1/dns-query',
       expect.objectContaining({
         method: 'POST',
-        body: queryBuffer,
+        body: query,
+        headers: {
+          Authorization: 'Bearer x',
+          Accept: 'application/dns-message',
+          'Content-Type': 'application/dns-message',
+        },
       })
     );
     expect(result).toBeInstanceOf(Buffer);
+    expect(result.readUInt16BE(0)).toBe(0x1234);
   });
 
-  it('should throw error on HTTP error response', async () => {
-    const mockResponse = new Response(null, { status: 500, statusText: 'Internal Server Error' });
-    vi.spyOn(global, 'fetch').mockResolvedValueOnce(mockResponse);
-
-    const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
-    await expect(dohQuery(kernel, queryBuffer)).rejects.toThrow(
-      'DoH request failed: 500 Internal Server Error'
-    );
+  it('should reject HTTP errors, other content types, foreign IDs and oversized bodies', async () => {
+    const cases: [Parameters<typeof answeringFetch>[0], string][] = [
+      [{ status: 500 }, 'DoH request failed: 500'],
+      [{ contentType: 'text/html' }, 'content-type "text/html"'],
+      [{ idDelta: 1 }, 'does not match the query'],
+      [{ extra: 70_000 }, 'larger than 65535 bytes'],
+    ];
+    for (const [overrides, message] of cases) {
+      answeringFetch(overrides);
+      const error = (await dohQuery(kernel, query).catch((e: unknown) => e)) as DnsError;
+      expect(error).toBeInstanceOf(DnsError);
+      expect(error.code).toBe(DnsErrorCode.NETWORK_ERROR);
+      expect(error.message).toContain(message);
+      vi.restoreAllMocks();
+    }
   });
 
-  it('should throw timeout error on AbortError', async () => {
-    const abortError = new Error('Aborted');
-    abortError.name = 'AbortError';
-    vi.spyOn(global, 'fetch').mockRejectedValueOnce(abortError);
-
-    const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
-    await expect(dohQuery(kernel, queryBuffer)).rejects.toThrow('DoH request timed out');
-  });
-
-  it('should abort a POST request that outlasts the timeout', async () => {
+  it('should time out (TIMEOUT) and abort a POST request that outlasts the timeout', async () => {
     const fetchSpy = hangingFetch();
-
-    const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
-    await expect(dohQuery(kernel, queryBuffer, { timeout: 5 })).rejects.toThrow(
-      'DoH request timed out after 5ms'
-    );
+    const error = (await dohQuery(kernel, query, { timeout: 5 }).catch(
+      (e: unknown) => e
+    )) as DnsError;
+    expect(error.code).toBe(DnsErrorCode.TIMEOUT);
+    expect(error.message).toBe('Query timed out after 5ms: example.com A');
     expect(fetchSpy.mock.calls[0]![1]!.signal!.aborted).toBe(true);
   });
 
-  it('should rethrow non-abort errors', async () => {
-    const networkError = new Error('Network error');
-    vi.spyOn(global, 'fetch').mockRejectedValueOnce(networkError);
-
-    const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
-    await expect(dohQuery(kernel, queryBuffer)).rejects.toThrow('Network error');
+  it('should name the root in errors of root queries', async () => {
+    hangingFetch();
+    const root = encodeQuery(1, '.', 'NS');
+    await expect(dohQuery(kernel, root, { timeout: 5 })).rejects.toThrow(
+      'Query timed out after 5ms: . NS'
+    );
   });
 
-  it('should use custom timeout from options', async () => {
-    const mockResponse = new Response(new Uint8Array([0x00]), { status: 200 });
-    vi.spyOn(global, 'fetch').mockResolvedValueOnce(mockResponse);
+  it('should support cancellation through options.signal', async () => {
+    hangingFetch();
+    const controller = new AbortController();
+    const pending = dohQuery(kernel, query, { signal: controller.signal });
+    controller.abort();
+    expect(((await pending.catch((e: unknown) => e)) as DnsError).code).toBe(DnsErrorCode.ABORTED);
+  });
 
-    const queryBuffer = Buffer.from([0x00, 0x01]);
-    await dohQuery(kernel, queryBuffer, { timeout: 1000 });
+  it('should wrap fetch failures as NETWORK_ERROR', async () => {
+    vi.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('Network error'));
+    const error = (await dohQuery(kernel, query).catch((e: unknown) => e)) as DnsError;
+    expect(error.code).toBe(DnsErrorCode.NETWORK_ERROR);
+    expect(error.cause?.message).toBe('Network error');
+  });
 
-    // Verify fetch was called
-    expect(fetch).toHaveBeenCalled();
+  it('should reject a queryBuffer that is not a DNS query', async () => {
+    const fetchSpy = answeringFetch();
+    const error = (await dohQuery(kernel, Buffer.from([0x00, 0x01])).catch(
+      (e: unknown) => e
+    )) as DnsError;
+    expect(error.code).toBe(DnsErrorCode.INVALID_QUERY);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 
 describe('dohQueryGet function', () => {
   let kernel: DnsKernel;
+  const query = encodeQuery(0xfbef, 'example.com', 'A');
 
   beforeEach(() => {
     kernel = new DnsKernel({});
@@ -272,87 +309,71 @@ describe('dohQueryGet function', () => {
   });
 
   it('should send GET request with base64url encoded query', async () => {
-    const mockResponse = new Response(new Uint8Array([0x00, 0x01, 0x02, 0x03]), {
-      status: 200,
-      headers: { 'Content-Type': 'application/dns-message' },
-    });
-    vi.spyOn(global, 'fetch').mockResolvedValueOnce(mockResponse);
+    const fetchSpy = answeringFetch();
+    const result = await dohQueryGet(kernel, query);
 
-    const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
-    const result = await dohQueryGet(kernel, queryBuffer);
-
-    expect(fetch).toHaveBeenCalledWith(
-      expect.stringContaining('https://1.1.1.1/dns-query?dns='),
+    expect(fetchSpy).toHaveBeenCalledWith(
+      `https://1.1.1.1/dns-query?dns=${query.toString('base64url')}`,
       expect.objectContaining({
+        method: 'GET',
         headers: { Accept: 'application/dns-message' },
       })
     );
-    expect(result).toBeInstanceOf(Buffer);
+    expect(fetchSpy.mock.calls[0]![1]!.body).toBeUndefined();
+    expect(result.readUInt16BE(0)).toBe(0xfbef);
   });
 
   it('should correctly encode base64url (replace +, /, =)', async () => {
-    const mockResponse = new Response(new Uint8Array([0x00]), { status: 200 });
-    vi.spyOn(global, 'fetch').mockResolvedValueOnce(mockResponse);
-
-    // Buffer that would produce +, /, and = in base64
-    const queryBuffer = Buffer.from([0xfb, 0xef, 0xbe, 0xff, 0xff]);
-    await dohQueryGet(kernel, queryBuffer);
-
-    const callArg = (fetch as unknown as { mock: { calls: string[][] } }).mock
-      .calls[0]![0] as string;
-    // Extract just the encoded part after ?dns=
-    const dnsParam = callArg.split('?dns=')[1];
-    // Check that base64url encoding was applied (no +, /, = in the encoded data)
-    expect(dnsParam).not.toContain('+');
-    expect(dnsParam).not.toContain('/');
-    expect(dnsParam).not.toContain('=');
+    const fetchSpy = answeringFetch();
+    // ID 0xfbef + flags encode to "-+..." in base64
+    await dohQueryGet(kernel, query);
+    const dnsParam = (fetchSpy.mock.calls[0]![0] as string).split('?dns=')[1]!;
+    expect(dnsParam).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(dnsParam.startsWith('--8')).toBe(true);
   });
 
-  it('should throw error on HTTP error response', async () => {
-    const mockResponse = new Response(null, { status: 404, statusText: 'Not Found' });
-    vi.spyOn(global, 'fetch').mockResolvedValueOnce(mockResponse);
-
-    const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
-    await expect(dohQueryGet(kernel, queryBuffer)).rejects.toThrow(
-      'DoH request failed: 404 Not Found'
-    );
+  it('should append dns= with & when the server URL already has a query', async () => {
+    const fetchSpy = answeringFetch();
+    for (const server of [
+      'https://doh.test/q?ct=1',
+      'https://doh.test/q?',
+      'https://doh.test/q?a=1&',
+    ]) {
+      dohSetServer(kernel, server);
+      await dohQueryGet(kernel, query);
+    }
+    const urls = fetchSpy.mock.calls.map((c) => c[0] as string);
+    const dns = query.toString('base64url');
+    expect(urls).toEqual([
+      `https://doh.test/q?ct=1&dns=${dns}`,
+      `https://doh.test/q?dns=${dns}`,
+      `https://doh.test/q?a=1&dns=${dns}`,
+    ]);
   });
 
-  it('should throw timeout error on AbortError', async () => {
-    const abortError = new Error('Aborted');
-    abortError.name = 'AbortError';
-    vi.spyOn(global, 'fetch').mockRejectedValueOnce(abortError);
-
-    const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
-    await expect(dohQueryGet(kernel, queryBuffer)).rejects.toThrow('DoH request timed out');
+  it('should reject HTTP errors and mismatched answers like dohQuery', async () => {
+    answeringFetch({ status: 404 });
+    await expect(dohQueryGet(kernel, query)).rejects.toThrow('DoH request failed: 404');
+    vi.restoreAllMocks();
+    answeringFetch({ idDelta: 3 });
+    await expect(dohQueryGet(kernel, query)).rejects.toThrow('does not match the query');
   });
 
-  it('should abort a GET request that outlasts the timeout', async () => {
+  it('should time out (TIMEOUT) and abort a GET request that outlasts the timeout', async () => {
     const fetchSpy = hangingFetch();
-
-    const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
-    await expect(dohQueryGet(kernel, queryBuffer, { timeout: 5 })).rejects.toThrow(
-      'DoH request timed out after 5ms'
-    );
+    const error = (await dohQueryGet(kernel, query, { timeout: 5 }).catch(
+      (e: unknown) => e
+    )) as DnsError;
+    expect(error.code).toBe(DnsErrorCode.TIMEOUT);
     expect(fetchSpy.mock.calls[0]![1]!.signal!.aborted).toBe(true);
   });
 
-  it('should rethrow non-abort errors', async () => {
-    const networkError = new Error('Connection refused');
-    vi.spyOn(global, 'fetch').mockRejectedValueOnce(networkError);
-
-    const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
-    await expect(dohQueryGet(kernel, queryBuffer)).rejects.toThrow('Connection refused');
-  });
-
-  it('should use custom timeout from options', async () => {
-    const mockResponse = new Response(new Uint8Array([0x00]), { status: 200 });
-    vi.spyOn(global, 'fetch').mockResolvedValueOnce(mockResponse);
-
-    const queryBuffer = Buffer.from([0x00, 0x01]);
-    await dohQueryGet(kernel, queryBuffer, { timeout: 2000 });
-
-    expect(fetch).toHaveBeenCalled();
+  it('should use the plugin timeout when options.timeout is not set', async () => {
+    kernel = new DnsKernel({ timeout: 7 });
+    kernel.use(dohPlugin);
+    hangingFetch();
+    const error = (await dohQueryGet(kernel, query).catch((e: unknown) => e)) as DnsError;
+    expect(error.message).toContain('after 7ms');
   });
 });
 

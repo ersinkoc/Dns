@@ -6,9 +6,12 @@
  * @module
  */
 
-import type { DnsPlugin, QueryOptions } from '../../types.js';
+import { DnsErrorCode, type DnsPlugin, type QueryOptions, type RecordType } from '../../types.js';
 import type { DnsKernel, DnsKernelContext, PluginKernel } from '../../kernel.js';
-import { asBuffer, base64Url } from '../../utils/bytes.js';
+import { DnsError } from '../../errors.js';
+import { readU16 } from '../../utils/bytes.js';
+import { decodeName, getRecordTypeName } from '../../core/wire.js';
+import { dohExchange, type QueryContext } from '../../core/transport.js';
 
 /**
  * DoH plugin state.
@@ -83,16 +86,54 @@ export const dohPlugin: DnsPlugin<DohPluginState & DnsKernelContext> = {
 };
 
 /**
- * Execute a DoH query.
+ * Exchange context of a helper query: name and type come from the query's
+ * question (used in errors), the timeout from `options` or the plugin state.
+ *
+ * @throws {DnsError} `INVALID_QUERY` when `query` is not a DNS query message
+ * @internal
+ */
+function helperContext(
+  kernel: PluginKernel,
+  query: Uint8Array,
+  options: QueryOptions | undefined
+): QueryContext {
+  let domain: string;
+  let type: RecordType;
+  try {
+    const [name, end] = decodeName(query as Buffer, 12);
+    domain = name || '.';
+    type = getRecordTypeName(readU16(query, end)) as RecordType;
+  } catch (error) {
+    throw new DnsError(DnsErrorCode.INVALID_QUERY, 'queryBuffer is not a DNS query message', {
+      cause: error as Error,
+    });
+  }
+  return {
+    domain,
+    type,
+    timeout: options?.timeout ?? (kernel.getState('timeout') as number),
+    signal: options?.signal,
+  };
+}
+
+/**
+ * Execute a DoH query (POST).
+ *
+ * Uses the resolver's DoH transport: the response must be a 2xx
+ * `application/dns-message` of at most 65,535 bytes that answers
+ * `queryBuffer` (same ID and question). Custom headers set with
+ * `dohSetHeader()` are sent along.
  *
  * @param kernel - DNS kernel
- * @param queryBuffer - DNS query buffer
- * @param options - Query options
- * @returns Promise resolving to response buffer
+ * @param queryBuffer - DNS query message (e.g. from `encodeQuery()`)
+ * @param options - `timeout` (ms) and `signal`
+ * @returns Promise resolving to the response message
+ * @throws {DnsError} `NETWORK_ERROR` (HTTP error, wrong content type, oversized or
+ *   non-matching response, fetch failure), `TIMEOUT`, `ABORTED`, `INVALID_QUERY`
  *
  * @example
  * ```typescript
- * const buffer = await dohQuery(kernel, queryBuffer);
+ * const buffer = await dohQuery(kernel, encodeQuery(1, 'example.com', 'A'));
  * ```
  */
 export async function dohQuery(
@@ -100,52 +141,27 @@ export async function dohQuery(
   queryBuffer: Buffer,
   options?: QueryOptions
 ): Promise<Buffer> {
-  const server = kernel.getState('server') as string;
-  const timeout = options?.timeout ?? (kernel.getState('timeout') as number);
-  const headers = kernel.getState('headers') as Record<string, string>;
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeout);
-
-  try {
-    const response = await fetch(server, {
-      method: 'POST',
-      headers: {
-        ...headers,
-        'Content-Type': 'application/dns-message',
-      },
-      body: queryBuffer,
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      throw new Error(`DoH request failed: ${response.status} ${response.statusText}`);
-    }
-
-    const buffer = asBuffer(new Uint8Array(await response.arrayBuffer()));
-    return buffer;
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error(`DoH request timed out after ${timeout}ms`, { cause: error });
-    }
-    throw error;
-    /* v8 ignore next 2 */
-  } finally {
-    clearTimeout(timer);
-  }
+  const ctx = helperContext(kernel, queryBuffer, options);
+  return dohExchange(kernel.getState('server') as string, queryBuffer, ctx, {
+    method: 'POST',
+    headers: kernel.getState('headers') as Record<string, string>,
+  });
 }
 
 /**
- * Execute a DoH query via GET (with base64url encoding).
+ * Execute a DoH query via GET (query base64url-encoded in the `dns`
+ * parameter, appended with `&` when the server URL already has a query).
+ *
+ * Same checks and errors as `dohQuery()`.
  *
  * @param kernel - DNS kernel
- * @param queryBuffer - DNS query buffer
- * @param options - Query options
- * @returns Promise resolving to response buffer
+ * @param queryBuffer - DNS query message (e.g. from `encodeQuery()`)
+ * @param options - `timeout` (ms) and `signal`
+ * @returns Promise resolving to the response message
  *
  * @example
  * ```typescript
- * const buffer = await dohQueryGet(kernel, queryBuffer);
+ * const buffer = await dohQueryGet(kernel, encodeQuery(1, 'example.com', 'A'));
  * ```
  */
 export async function dohQueryGet(
@@ -153,40 +169,11 @@ export async function dohQueryGet(
   queryBuffer: Buffer,
   options?: QueryOptions
 ): Promise<Buffer> {
-  const server = kernel.getState('server') as string;
-  const timeout = options?.timeout ?? (kernel.getState('timeout') as number);
-
-  // Encode query as base64url
-  const base64url = base64Url(queryBuffer);
-
-  const url = `${server}?dns=${base64url}`;
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeout);
-
-  try {
-    const response = await fetch(url, {
-      headers: {
-        Accept: 'application/dns-message',
-      },
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      throw new Error(`DoH request failed: ${response.status} ${response.statusText}`);
-    }
-
-    const buffer = asBuffer(new Uint8Array(await response.arrayBuffer()));
-    return buffer;
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error(`DoH request timed out after ${timeout}ms`, { cause: error });
-    }
-    throw error;
-    /* v8 ignore next 2 */
-  } finally {
-    clearTimeout(timer);
-  }
+  const ctx = helperContext(kernel, queryBuffer, options);
+  return dohExchange(kernel.getState('server') as string, queryBuffer, ctx, {
+    method: 'GET',
+    headers: kernel.getState('headers') as Record<string, string>,
+  });
 }
 
 /**

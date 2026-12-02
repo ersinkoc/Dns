@@ -1,13 +1,14 @@
 /**
  * Retry Plugin
  *
- * Automatic retry with backoff strategies.
+ * Retry settings and the `withRetry()` helper with backoff strategies.
  *
  * @module
  */
 
 import type { DnsPlugin } from '../../types.js';
 import type { DnsKernel, DnsKernelContext, PluginKernel } from '../../kernel.js';
+import { MAX_RETRY_DELAY } from '../../core/transport.js';
 
 /**
  * Retry plugin state.
@@ -28,13 +29,22 @@ interface RetryPluginState {
 /**
  * Retry plugin.
  *
- * Provides automatic retry with configurable backoff.
+ * Holds the retry settings (`retries`, `retryDelay`, `retryBackoff`) used by
+ * `withRetry()` and `calculateDelay()`.
+ *
+ * **Deprecated behaviour:** the plugin does not retry failed lookups. A
+ * kernel `'error'` event is emitted after a lookup has already failed and
+ * cannot re-run it; earlier versions answered it with a `'retry'`
+ * event for a retry that never happened. It now ignores `'error'` events and
+ * warns once. Resolvers retry on their own: use the `retries`, `retryDelay`
+ * and `retryBackoff` resolver options, or wrap your own calls in `withRetry()`.
  *
  * @example
  * ```typescript
- * import { retryPlugin } from '@oxog/dns/plugins';
+ * import { retryPlugin, withRetry } from '@oxog/dns/plugins';
  *
  * kernel.use(retryPlugin);
+ * const result = await withRetry(kernel, () => fetchSomething());
  * ```
  */
 export const retryPlugin: DnsPlugin<RetryPluginState & DnsKernelContext> = {
@@ -50,30 +60,14 @@ export const retryPlugin: DnsPlugin<RetryPluginState & DnsKernelContext> = {
     kernel.setState('backoff', options.retryBackoff ?? 'exponential');
     kernel.setState('currentRetry', 0);
 
-    // Listen for error events to trigger retry
-    kernel.on('error', async (event) => {
-      const error = event as Error;
-      const maxRetries = kernel.getState('maxRetries') as number;
-      const currentRetry = kernel.getState('currentRetry') as number;
-
-      if (currentRetry < maxRetries) {
-        // Increment retry count
-        kernel.setState('currentRetry', currentRetry + 1);
-
-        // Calculate delay
-        const delay = calculateDelay(kernel, currentRetry);
-
-        // Emit retry event
-        await kernel.emit('retry', {
-          attempt: currentRetry + 1,
-          maxRetries,
-          delay,
-          error,
-        });
-
-        // Wait before retry
-        await sleep(delay);
-      }
+    // 'error' events cannot be retried (see above): warn once, do nothing
+    let warned = false;
+    kernel.on('error', () => {
+      if (warned) return;
+      warned = true;
+      console.warn(
+        '[@oxog/dns] retryPlugin does not retry failed lookups; use the resolver options retries/retryDelay/retryBackoff or withRetry().'
+      );
     });
   },
 
@@ -83,7 +77,7 @@ export const retryPlugin: DnsPlugin<RetryPluginState & DnsKernelContext> = {
 };
 
 /**
- * Calculate retry delay based on backoff strategy.
+ * Calculate retry delay based on backoff strategy (at most 30 000 ms).
  *
  * @param kernel - DNS kernel
  * @param attempt - Current attempt number (0-indexed)
@@ -98,15 +92,20 @@ export function calculateDelay(kernel: PluginKernel, attempt: number): number {
   const baseDelay = kernel.getState('retryDelay') as number;
   const backoff = kernel.getState('backoff') as 'exponential' | 'linear' | 'constant';
 
+  let delay: number;
   switch (backoff) {
     case 'exponential':
-      return baseDelay * 2 ** attempt;
+      delay = baseDelay * 2 ** attempt;
+      break;
     case 'linear':
-      return baseDelay * (attempt + 1);
+      delay = baseDelay * (attempt + 1);
+      break;
     case 'constant':
     default:
-      return baseDelay;
+      delay = baseDelay;
   }
+  // Capped like the resolver's own retries (30 s)
+  return Math.min(delay, MAX_RETRY_DELAY);
 }
 
 /**

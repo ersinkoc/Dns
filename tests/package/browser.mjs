@@ -80,6 +80,8 @@ globalThis.fetch = (target, init = {}) =>
             ok: res.statusCode >= 200 && res.statusCode < 300,
             status: res.statusCode,
             statusText: res.statusMessage,
+            headers: { get: (name) => res.headers[name.toLowerCase()] ?? null },
+            body: null,
             arrayBuffer: async () =>
               body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
           });

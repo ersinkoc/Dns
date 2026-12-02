@@ -3,7 +3,8 @@
  * `Buffer`: Node's built-in fetch (undici) relies on that global itself, while
  * a browser's native fetch does not. It implements only what the library
  * uses: method, headers, `Uint8Array` body, `AbortSignal`, `ok`/`status`/
- * `statusText` and `arrayBuffer()`.
+ * `statusText`, `headers.get()` and `arrayBuffer()` (no `body` stream, like
+ * fetch implementations without streams).
  */
 
 import http from 'node:http';
@@ -13,6 +14,8 @@ export interface MiniResponse {
   ok: boolean;
   status: number;
   statusText: string;
+  headers: { get(name: string): string | null };
+  body: null;
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
@@ -46,6 +49,13 @@ export function httpFetch(
             ok: status >= 200 && status < 300,
             status,
             statusText: res.statusMessage ?? '',
+            headers: {
+              get: (name: string) => {
+                const value = res.headers[name.toLowerCase()];
+                return value === undefined ? null : String(value);
+              },
+            },
+            body: null,
             arrayBuffer: async () =>
               body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
           });
