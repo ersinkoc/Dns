@@ -7,7 +7,16 @@
 
 import { RECORD_TYPE_VALUES, RECORD_TYPE_NAMES, type RecordType } from '../types.js';
 import { ValidationError } from '../errors.js';
-import { allocBytes, bytesFrom, concatBytes, latin1, latin1Bytes, readU16, readU32, writeU16 } from '../utils/bytes.js';
+import {
+  allocBytes,
+  bytesFrom,
+  concatBytes,
+  latin1,
+  latin1Bytes,
+  readU16,
+  readU32,
+  writeU16,
+} from '../utils/bytes.js';
 
 /**
  * DNS compression pointer mask.
@@ -168,7 +177,12 @@ export function decodeName(buffer: Buffer, offset: number): [string, number] {
  * const query = encodeQuery(1234, 'example.com', 'A', true);
  * ```
  */
-export function encodeQuery(id: number, name: string, type: RecordType, recursionDesired = true): Buffer {
+export function encodeQuery(
+  id: number,
+  name: string,
+  type: RecordType,
+  recursionDesired = true
+): Buffer {
   const parts: Uint8Array[] = [];
 
   // Header (ANCOUNT, NSCOUNT and ARCOUNT stay 0)

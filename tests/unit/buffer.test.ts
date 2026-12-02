@@ -55,12 +55,12 @@ describe('sliceBuffer', () => {
 
 describe('repeatByte', () => {
   it('should repeat byte correctly', () => {
-    const buffer = repeatByte(0xFF, 4);
-    expect(buffer).toEqual(Buffer.from([0xFF, 0xFF, 0xFF, 0xFF]));
+    const buffer = repeatByte(0xff, 4);
+    expect(buffer).toEqual(Buffer.from([0xff, 0xff, 0xff, 0xff]));
   });
 
   it('should handle zero count', () => {
-    const buffer = repeatByte(0xAB, 0);
+    const buffer = repeatByte(0xab, 0);
     expect(buffer.length).toBe(0);
   });
 
@@ -107,7 +107,7 @@ describe('readNullTerminatedString', () => {
   });
 
   it('should handle binary data', () => {
-    const buffer = Buffer.from([0x01, 0x02, 0x03, 0x00, 0xFF]);
+    const buffer = Buffer.from([0x01, 0x02, 0x03, 0x00, 0xff]);
     const [str, offset] = readNullTerminatedString(buffer, 0);
     expect(str).toBe('\x01\x02\x03');
     expect(offset).toBe(4);
@@ -143,8 +143,8 @@ describe('readUInt16BE', () => {
   });
 
   it('should handle max value', () => {
-    const buffer = Buffer.from([0xFF, 0xFF]);
-    expect(readUInt16BE(buffer, 0)).toBe(0xFFFF);
+    const buffer = Buffer.from([0xff, 0xff]);
+    expect(readUInt16BE(buffer, 0)).toBe(0xffff);
   });
 });
 
@@ -162,9 +162,9 @@ describe('writeUInt16BE', () => {
   });
 
   it('should handle max value', () => {
-    const buffer = writeUInt16BE(0xFFFF);
-    expect(buffer[0]).toBe(0xFF);
-    expect(buffer[1]).toBe(0xFF);
+    const buffer = writeUInt16BE(0xffff);
+    expect(buffer[0]).toBe(0xff);
+    expect(buffer[1]).toBe(0xff);
   });
 });
 
@@ -186,11 +186,11 @@ describe('writeUInt32BE', () => {
   });
 
   it('should handle max value', () => {
-    const buffer = writeUInt32BE(0xFFFFFFFF);
-    expect(buffer[0]).toBe(0xFF);
-    expect(buffer[1]).toBe(0xFF);
-    expect(buffer[2]).toBe(0xFF);
-    expect(buffer[3]).toBe(0xFF);
+    const buffer = writeUInt32BE(0xffffffff);
+    expect(buffer[0]).toBe(0xff);
+    expect(buffer[1]).toBe(0xff);
+    expect(buffer[2]).toBe(0xff);
+    expect(buffer[3]).toBe(0xff);
   });
 });
 
@@ -206,8 +206,8 @@ describe('readUInt32BE', () => {
   });
 
   it('should handle max value', () => {
-    const buffer = Buffer.from([0xFF, 0xFF, 0xFF, 0xFF]);
-    expect(readUInt32BE(buffer, 0)).toBe(0xFFFFFFFF);
+    const buffer = Buffer.from([0xff, 0xff, 0xff, 0xff]);
+    expect(readUInt32BE(buffer, 0)).toBe(0xffffffff);
   });
 });
 
@@ -267,7 +267,7 @@ describe('buffersEqual', () => {
 
 describe('bufferToHex', () => {
   it('should convert buffer to hex string', () => {
-    const buffer = Buffer.from([0x12, 0x34, 0xAB, 0xCD]);
+    const buffer = Buffer.from([0x12, 0x34, 0xab, 0xcd]);
     expect(bufferToHex(buffer)).toBe('1234abcd');
   });
 
@@ -280,17 +280,17 @@ describe('bufferToHex', () => {
 describe('hexToBuffer', () => {
   it('should convert hex string to buffer', () => {
     const buffer = hexToBuffer('1234abcd');
-    expect(buffer).toEqual(Buffer.from([0x12, 0x34, 0xAB, 0xCD]));
+    expect(buffer).toEqual(Buffer.from([0x12, 0x34, 0xab, 0xcd]));
   });
 
   it('should handle uppercase hex', () => {
     const buffer = hexToBuffer('1234ABCD');
-    expect(buffer).toEqual(Buffer.from([0x12, 0x34, 0xAB, 0xCD]));
+    expect(buffer).toEqual(Buffer.from([0x12, 0x34, 0xab, 0xcd]));
   });
 
   it('should handle mixed case hex', () => {
     const buffer = hexToBuffer('12Ab34Cd');
-    expect(buffer).toEqual(Buffer.from([0x12, 0xAB, 0x34, 0xCD]));
+    expect(buffer).toEqual(Buffer.from([0x12, 0xab, 0x34, 0xcd]));
   });
 
   it('should throw error for odd length hex', () => {

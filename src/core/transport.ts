@@ -49,7 +49,10 @@ export function toError(error: unknown): Error {
  *
  * @internal
  */
-export function cancelReason(signal: AbortSignal, ctx: Pick<QueryContext, 'domain' | 'type'>): DnsError {
+export function cancelReason(
+  signal: AbortSignal,
+  ctx: Pick<QueryContext, 'domain' | 'type'>
+): DnsError {
   const reason: unknown = signal.reason;
   return reason instanceof DnsError ? reason : DnsError.aborted(ctx.domain, ctx.type, reason);
 }
@@ -112,7 +115,11 @@ export function sleep(ms: number, ctx?: QueryContext): Promise<void> {
  *
  * @internal
  */
-export async function dohExchange(url: string, query: Uint8Array, ctx: QueryContext): Promise<Buffer> {
+export async function dohExchange(
+  url: string,
+  query: Uint8Array,
+  ctx: QueryContext
+): Promise<Buffer> {
   if (ctx.signal?.aborted) throw cancelReason(ctx.signal, ctx);
 
   const controller = new AbortController();
@@ -137,7 +144,7 @@ export async function dohExchange(url: string, query: Uint8Array, ctx: QueryCont
     if (!response.ok) {
       throw DnsError.networkError(
         ctx.domain,
-        new Error(`DoH request failed: ${response.status} ${response.statusText}`),
+        new Error(`DoH request failed: ${response.status} ${response.statusText}`)
       );
     }
 

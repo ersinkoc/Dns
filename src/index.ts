@@ -175,7 +175,11 @@ export interface DefaultDns {
   /** Create a new DNS resolver. */
   createResolver(options?: ResolverOptions): DnsResolver;
   /** Resolve DNS records for a domain (returns only records). */
-  resolve<T extends RecordType>(domain: string, type: T, options?: QueryOptions): Promise<RecordTypeMap[T][]>;
+  resolve<T extends RecordType>(
+    domain: string,
+    type: T,
+    options?: QueryOptions
+  ): Promise<RecordTypeMap[T][]>;
   /** Reverse DNS lookup (first PTR record, or `''` if none). */
   reverse(ip: string, options?: QueryOptions): Promise<string>;
   /** Reverse DNS lookup with all PTR records. */
@@ -235,7 +239,7 @@ export const dns: DefaultDns & DnsResolver = Object.assign(_resolver, {
   async resolve<T extends RecordType>(
     domain: string,
     type: T,
-    options?: QueryOptions,
+    options?: QueryOptions
   ): Promise<RecordTypeMap[T][]> {
     const result = await resolveResponse(domain, type, options);
     return result.records;

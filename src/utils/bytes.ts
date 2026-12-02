@@ -60,7 +60,7 @@ export function concatBytes(list: readonly Uint8Array[]): Buffer {
 function checkOffset(bytes: Uint8Array, offset: number, size: number): void {
   if (!Number.isInteger(offset) || offset < 0 || offset + size > bytes.length) {
     const error = new RangeError(
-      `The value of "offset" is out of range. It must be >= 0 and <= ${bytes.length - size}. Received ${offset}`,
+      `The value of "offset" is out of range. It must be >= 0 and <= ${bytes.length - size}. Received ${offset}`
     );
     (error as RangeError & { code: string }).code = 'ERR_OUT_OF_RANGE';
     throw error;
@@ -78,7 +78,10 @@ export function readU16(bytes: Uint8Array, offset: number): number {
 export function readU32(bytes: Uint8Array, offset: number): number {
   if (isNodeBuffer(bytes)) return bytes.readUInt32BE(offset);
   checkOffset(bytes, offset, 4);
-  return bytes[offset]! * 0x1000000 + ((bytes[offset + 1]! << 16) | (bytes[offset + 2]! << 8) | bytes[offset + 3]!);
+  return (
+    bytes[offset]! * 0x1000000 +
+    ((bytes[offset + 1]! << 16) | (bytes[offset + 2]! << 8) | bytes[offset + 3]!)
+  );
 }
 
 /** Write a big-endian unsigned 16-bit integer. @internal */
@@ -124,7 +127,9 @@ export function latin1Bytes(text: string): Buffer {
 /** base64url encoding without padding (RFC 4648 section 5). @internal */
 export function base64Url(bytes: Uint8Array): string {
   const B = nodeBuffer();
-  const base64 = B ? B.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64') : btoa(latin1(bytes));
+  const base64 = B
+    ? B.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64')
+    : btoa(latin1(bytes));
   return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 }
 

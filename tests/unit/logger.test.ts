@@ -419,23 +419,23 @@ describe('Logger Plugin Events', () => {
 
     const logs = getLogs(kernel);
     expect(logs.length).toBeGreaterThan(0);
-    expect(logs.some(l => l.message === 'DNS query initiated')).toBe(true);
-    expect(logs.some(l => l.data?.domain === 'example.com')).toBe(true);
+    expect(logs.some((l) => l.message === 'DNS query initiated')).toBe(true);
+    expect(logs.some((l) => l.data?.domain === 'example.com')).toBe(true);
   });
 
   it('should log response events', async () => {
     await kernel.emit('response', { queryId: 123 });
 
     const logs = getLogs(kernel);
-    expect(logs.some(l => l.message === 'DNS response received')).toBe(true);
-    expect(logs.some(l => l.data?.queryId === 123)).toBe(true);
+    expect(logs.some((l) => l.message === 'DNS response received')).toBe(true);
+    expect(logs.some((l) => l.data?.queryId === 123)).toBe(true);
   });
 
   it('should log error events', async () => {
     await kernel.emit('error', new Error('Test error'));
 
     const logs = getLogs(kernel);
-    expect(logs.some(l => l.level === 'error' && l.message === 'DNS error occurred')).toBe(true);
+    expect(logs.some((l) => l.level === 'error' && l.message === 'DNS error occurred')).toBe(true);
   });
 
   it('should log parsed-response events', async () => {
@@ -446,9 +446,9 @@ describe('Logger Plugin Events', () => {
     });
 
     const logs = getLogs(kernel);
-    expect(logs.some(l => l.message === 'DNS response parsed')).toBe(true);
-    expect(logs.some(l => l.data?.domain === 'example.com')).toBe(true);
-    expect(logs.some(l => l.data?.recordCount === 1)).toBe(true);
+    expect(logs.some((l) => l.message === 'DNS response parsed')).toBe(true);
+    expect(logs.some((l) => l.data?.domain === 'example.com')).toBe(true);
+    expect(logs.some((l) => l.data?.recordCount === 1)).toBe(true);
   });
 
   it('should log cache events', async () => {
@@ -458,15 +458,15 @@ describe('Logger Plugin Events', () => {
     await kernel.emit('cache-miss', { key: 'test-key-2' });
 
     const logs = getLogs(kernel);
-    expect(logs.some(l => l.message === 'Cache hit')).toBe(true);
-    expect(logs.some(l => l.message === 'Cache miss')).toBe(true);
+    expect(logs.some((l) => l.message === 'Cache hit')).toBe(true);
+    expect(logs.some((l) => l.message === 'Cache miss')).toBe(true);
   });
 
   it('should log retry events', async () => {
     await kernel.emit('retry', { attempt: 1, maxRetries: 3, delay: 100 });
 
     const logs = getLogs(kernel);
-    expect(logs.some(l => l.level === 'warn' && l.message === 'Retrying DNS query')).toBe(true);
+    expect(logs.some((l) => l.level === 'warn' && l.message === 'Retrying DNS query')).toBe(true);
   });
 });
 

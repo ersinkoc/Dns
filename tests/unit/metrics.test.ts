@@ -4,7 +4,18 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { DnsKernel } from '../../src/kernel.js';
-import { metricsPlugin, recordMetric, getMetrics, getMetricNames, getMetricStats, clearMetrics, getAllMetrics, startTimer, stopTimer, getMetricsSummary } from '../../src/plugins/optional/metrics.js';
+import {
+  metricsPlugin,
+  recordMetric,
+  getMetrics,
+  getMetricNames,
+  getMetricStats,
+  clearMetrics,
+  getAllMetrics,
+  startTimer,
+  stopTimer,
+  getMetricsSummary,
+} from '../../src/plugins/optional/metrics.js';
 
 describe('Metrics Plugin', () => {
   let kernel: DnsKernel;
@@ -32,12 +43,14 @@ describe('Metrics Recording', () => {
   });
 
   it('should record metric with value', () => {
-    expect(() => recordMetric(kernel, {
-      name: 'query',
-      value: 1,
-      timestamp: Date.now(),
-      labels: { domain: 'example.com', type: 'A' }
-    })).not.toThrow();
+    expect(() =>
+      recordMetric(kernel, {
+        name: 'query',
+        value: 1,
+        timestamp: Date.now(),
+        labels: { domain: 'example.com', type: 'A' },
+      })
+    ).not.toThrow();
   });
 
   it('should record multiple metrics', () => {
@@ -45,14 +58,14 @@ describe('Metrics Recording', () => {
       name: 'query',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'example.com', type: 'A' }
+      labels: { domain: 'example.com', type: 'A' },
     });
 
     recordMetric(kernel, {
       name: 'response',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'example.com', type: 'A', records: '1' }
+      labels: { domain: 'example.com', type: 'A', records: '1' },
     });
 
     const allMetrics = getAllMetrics(kernel);
@@ -65,7 +78,7 @@ describe('Metrics Recording', () => {
       name: 'query-time',
       value: 100,
       timestamp: Date.now(),
-      labels: { domain: 'example.com' }
+      labels: { domain: 'example.com' },
     });
 
     const metrics = getMetrics(kernel, 'query-time');
@@ -88,7 +101,7 @@ describe('Metrics Retrieval', () => {
       name: 'query',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'example.com', type: 'A' }
+      labels: { domain: 'example.com', type: 'A' },
     });
 
     const metrics = getMetrics(kernel, 'query');
@@ -107,14 +120,14 @@ describe('Metrics Retrieval', () => {
       name: 'query',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'example.com', type: 'A' }
+      labels: { domain: 'example.com', type: 'A' },
     });
 
     recordMetric(kernel, {
       name: 'response',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'example.com', type: 'A' }
+      labels: { domain: 'example.com', type: 'A' },
     });
 
     const names = getMetricNames(kernel);
@@ -129,14 +142,14 @@ describe('Metrics Retrieval', () => {
       name: 'query',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'example.com', type: 'A' }
+      labels: { domain: 'example.com', type: 'A' },
     });
 
     recordMetric(kernel, {
       name: 'response',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'example.com', type: 'A' }
+      labels: { domain: 'example.com', type: 'A' },
     });
 
     const allMetrics = getAllMetrics(kernel);
@@ -160,7 +173,7 @@ describe('Metrics Statistics', () => {
         name: 'query-time',
         value: i * 10,
         timestamp: Date.now(),
-        labels: { domain: 'example.com' }
+        labels: { domain: 'example.com' },
       });
     }
 
@@ -182,21 +195,21 @@ describe('Metrics Statistics', () => {
       name: 'query',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'example.com', type: 'A' }
+      labels: { domain: 'example.com', type: 'A' },
     });
 
     recordMetric(kernel, {
       name: 'query',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'google.com', type: 'A' }
+      labels: { domain: 'google.com', type: 'A' },
     });
 
     recordMetric(kernel, {
       name: 'query-time',
       value: 100,
       timestamp: Date.now(),
-      labels: { domain: 'example.com' }
+      labels: { domain: 'example.com' },
     });
 
     const summary = getMetricsSummary(kernel);
@@ -220,14 +233,14 @@ describe('Metrics Clear', () => {
       name: 'query',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'example.com', type: 'A' }
+      labels: { domain: 'example.com', type: 'A' },
     });
 
     recordMetric(kernel, {
       name: 'response',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'example.com', type: 'A' }
+      labels: { domain: 'example.com', type: 'A' },
     });
 
     clearMetrics(kernel);
@@ -241,14 +254,14 @@ describe('Metrics Clear', () => {
       name: 'query',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'example.com', type: 'A' }
+      labels: { domain: 'example.com', type: 'A' },
     });
 
     recordMetric(kernel, {
       name: 'response',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'example.com', type: 'A' }
+      labels: { domain: 'example.com', type: 'A' },
     });
 
     clearMetrics(kernel, 'query');
@@ -280,7 +293,7 @@ describe('Metrics Timers', () => {
   it('should stop timer and record duration', async () => {
     startTimer(kernel, 'test-id', { name: 'example.com', type: 'A' });
 
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
 
     const duration = stopTimer(kernel, 'test-id');
     expect(duration).toBeDefined();
@@ -320,21 +333,21 @@ describe('Metrics Aggregation', () => {
       name: 'query',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'example.com', type: 'A' }
+      labels: { domain: 'example.com', type: 'A' },
     });
 
     recordMetric(kernel, {
       name: 'query',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'example.com', type: 'AAAA' }
+      labels: { domain: 'example.com', type: 'AAAA' },
     });
 
     recordMetric(kernel, {
       name: 'query',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'google.com', type: 'A' }
+      labels: { domain: 'google.com', type: 'A' },
     });
 
     const queryMetrics = getMetrics(kernel, 'query');
@@ -347,7 +360,7 @@ describe('Metrics Aggregation', () => {
         name: 'query-time',
         value: i * 100,
         timestamp: Date.now(),
-        labels: { domain: 'example.com' }
+        labels: { domain: 'example.com' },
       });
     }
 
@@ -372,14 +385,14 @@ describe('Metrics Labels', () => {
       name: 'query',
       value: 1,
       timestamp: Date.now(),
-      labels: { domain: 'example.com', type: 'A', custom: 'value' }
+      labels: { domain: 'example.com', type: 'A', custom: 'value' },
     });
 
     const metrics = getMetrics(kernel, 'query');
     expect(metrics[0]!.labels).toEqual({
       domain: 'example.com',
       type: 'A',
-      custom: 'value'
+      custom: 'value',
     });
   });
 
@@ -388,7 +401,7 @@ describe('Metrics Labels', () => {
       name: 'query',
       value: 1,
       timestamp: Date.now(),
-      labels: {}
+      labels: {},
     });
 
     const metrics = getMetrics(kernel, 'query');
@@ -407,7 +420,7 @@ describe('Metrics Plugin Events', () => {
   it('should start timer on query event', async () => {
     await kernel.emit('query', {
       queryId: 'test-123',
-      query: { name: 'example.com', type: 'A' }
+      query: { name: 'example.com', type: 'A' },
     });
 
     const timers = kernel.getState('timers') as Map<string, unknown>;
@@ -417,7 +430,7 @@ describe('Metrics Plugin Events', () => {
   it('should record queries-total metric on parsed-response', async () => {
     await kernel.emit('parsed-response', {
       query: { name: 'example.com', type: 'A' },
-      response: { answers: [1, 2, 3] }
+      response: { answers: [1, 2, 3] },
     });
 
     const metrics = getMetrics(kernel, 'queries-total');
@@ -428,7 +441,7 @@ describe('Metrics Plugin Events', () => {
   it('should record answers-total metric on parsed-response', async () => {
     await kernel.emit('parsed-response', {
       query: { name: 'example.com', type: 'A' },
-      response: { answers: [1, 2, 3, 4, 5] }
+      response: { answers: [1, 2, 3, 4, 5] },
     });
 
     const metrics = getMetrics(kernel, 'answers-total');
@@ -452,12 +465,12 @@ describe('Metrics Plugin Events', () => {
   it('should handle multiple query events', async () => {
     await kernel.emit('query', {
       queryId: 'query-1',
-      query: { name: 'example1.com', type: 'A' }
+      query: { name: 'example1.com', type: 'A' },
     });
 
     await kernel.emit('query', {
       queryId: 'query-2',
-      query: { name: 'example2.com', type: 'AAAA' }
+      query: { name: 'example2.com', type: 'AAAA' },
     });
 
     const timers = kernel.getState('timers') as Map<string, unknown>;
@@ -507,7 +520,7 @@ describe('Metrics Trimming', () => {
     const metrics = getMetrics(kernel, 'trim-test');
     expect(metrics.length).toBe(3);
     // Should keep the last 3 (30, 40, 50)
-    expect(metrics.map(m => m.value)).toEqual([30, 40, 50]);
+    expect(metrics.map((m) => m.value)).toEqual([30, 40, 50]);
   });
 
   it('should not trim when under maxMetrics limit', () => {
@@ -671,7 +684,7 @@ describe('Metrics parsed-response edge cases', () => {
 
     await kernel.emit('parsed-response', {
       query: { name: 'example.com', type: 'A' },
-      response: {}
+      response: {},
     });
 
     const metrics = getMetrics(kernel, 'queries-total');
@@ -684,7 +697,7 @@ describe('Metrics parsed-response edge cases', () => {
 
     await kernel.emit('parsed-response', {
       query: { name: 'example.com', type: 'A' },
-      response: { answers: [] }
+      response: { answers: [] },
     });
 
     const answersMetrics = getMetrics(kernel, 'answers-total');

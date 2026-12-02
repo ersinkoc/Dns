@@ -35,13 +35,19 @@ async function dnsServer(handler: Handler): Promise<FakeDns> {
   return s;
 }
 
-async function dohServer(handler: Handler, options?: Parameters<typeof startFakeDoh>[1]): Promise<FakeDoh> {
+async function dohServer(
+  handler: Handler,
+  options?: Parameters<typeof startFakeDoh>[1]
+): Promise<FakeDoh> {
   const s = await startFakeDoh(handler, options);
   cleanups.push(s.close);
   return s;
 }
 
-function resolverFor(servers: string[], options: ConstructorParameters<typeof DnsResolver>[0] = {}): DnsResolver {
+function resolverFor(
+  servers: string[],
+  options: ConstructorParameters<typeof DnsResolver>[0] = {}
+): DnsResolver {
   const r = createResolver({ servers, timeout: 1000, retries: 0, retryDelay: 1, ...options });
   cleanups.push(() => r.destroy());
   return r;
@@ -104,7 +110,9 @@ describe('AbortSignal', () => {
     expect(s.queries).toHaveLength(1);
 
     // Non-Error reasons are not used as `cause`
-    const plain = await rejection(r.resolve('other.example', 'A', { signal: AbortSignal.abort('nope') }));
+    const plain = await rejection(
+      r.resolve('other.example', 'A', { signal: AbortSignal.abort('nope') })
+    );
     expect(plain.code).toBe(DnsErrorCode.ABORTED);
     expect(plain.cause).toBeUndefined();
     expect(s.queries).toHaveLength(1);
@@ -178,17 +186,29 @@ describe('AbortSignal', () => {
   });
 
   it('is supported by reverse(), reverseAll() and the default instance', async () => {
-    const s = await dnsServer((q) => ({ answers: q.type === T.PTR ? [{ type: T.PTR, rdata: rd.name('host.example.com') }] : [] }));
+    const s = await dnsServer((q) => ({
+      answers: q.type === T.PTR ? [{ type: T.PTR, rdata: rd.name('host.example.com') }] : [],
+    }));
     const r = resolverFor([s.server]);
     expect(await r.reverse('192.0.2.1')).toBe('host.example.com');
-    expect(await r.reverseAll('192.0.2.1', { signal: new AbortController().signal })).toEqual(['host.example.com']);
+    expect(await r.reverseAll('192.0.2.1', { signal: new AbortController().signal })).toEqual([
+      'host.example.com',
+    ]);
     expect(s.queries[0]!.name).toBe('1.2.0.192.in-addr.arpa');
 
     const aborted = AbortSignal.abort();
-    expect((await rejection(r.reverse('192.0.2.1', { signal: aborted }))).code).toBe(DnsErrorCode.ABORTED);
-    expect((await rejection(dns.resolve('example.com', 'A', { signal: aborted }))).code).toBe(DnsErrorCode.ABORTED);
-    expect((await rejection(dns.reverse('8.8.8.8', { signal: aborted }))).code).toBe(DnsErrorCode.ABORTED);
-    expect((await rejection(dns.reverseAll('8.8.8.8', { signal: aborted }))).code).toBe(DnsErrorCode.ABORTED);
+    expect((await rejection(r.reverse('192.0.2.1', { signal: aborted }))).code).toBe(
+      DnsErrorCode.ABORTED
+    );
+    expect((await rejection(dns.resolve('example.com', 'A', { signal: aborted }))).code).toBe(
+      DnsErrorCode.ABORTED
+    );
+    expect((await rejection(dns.reverse('8.8.8.8', { signal: aborted }))).code).toBe(
+      DnsErrorCode.ABORTED
+    );
+    expect((await rejection(dns.reverseAll('8.8.8.8', { signal: aborted }))).code).toBe(
+      DnsErrorCode.ABORTED
+    );
   });
 
   it('resolves PTR lookups without answers to an empty string', async () => {
@@ -261,10 +281,12 @@ describe('destroy()', () => {
     expect((await rejection(r.resolve('example.com', 'A'))).code).toBe(DnsErrorCode.TIMEOUT);
 
     const r2 = createResolver({ servers: ['192.0.2.53'] });
-    vi.spyOn(r2 as unknown as { _exchange: () => Promise<Buffer> }, '_exchange').mockImplementation(async () => {
-      void r2.destroy();
-      throw DnsError.timeout('.', 'NS', 1);
-    });
+    vi.spyOn(r2 as unknown as { _exchange: () => Promise<Buffer> }, '_exchange').mockImplementation(
+      async () => {
+        void r2.destroy();
+        throw DnsError.timeout('.', 'NS', 1);
+      }
+    );
     const report = await r2.healthCheck();
     expect(report[0]).toMatchObject({ server: '192.0.2.53', healthy: false });
   });
@@ -282,7 +304,9 @@ describe('maxConcurrent', () => {
       return answerA(q);
     });
     const r = resolverFor([s.server], { maxConcurrent: 2, timeout: 2000 });
-    const results = await Promise.all(Array.from({ length: 6 }, (_, i) => r.resolve(`h${i}.example`, 'A')));
+    const results = await Promise.all(
+      Array.from({ length: 6 }, (_, i) => r.resolve(`h${i}.example`, 'A'))
+    );
     expect(results.every((x) => x.records[0] === '192.0.2.1')).toBe(true);
     expect(peak).toBe(2);
     expect(s.queries).toHaveLength(6);
@@ -356,7 +380,9 @@ describe('maxConcurrent', () => {
   it('does not use a slot for cache hits', async () => {
     const s = await dnsServer(drop);
     const r = resolverFor([s.server], { maxConcurrent: 1, cache: true, timeout: 2000 });
-    (r as unknown as { _cacheResult: (k: string, rec: unknown[], ttl: number) => void })._cacheResult('cached.example:A', ['192.0.2.9'], 60);
+    (
+      r as unknown as { _cacheResult: (k: string, rec: unknown[], ttl: number) => void }
+    )._cacheResult('cached.example:A', ['192.0.2.9'], 60);
     const inFlight = r.resolve('one.example', 'A');
     await until(() => s.queries.length === 1);
     expect((await r.resolve('cached.example', 'A')).records).toEqual(['192.0.2.9']);
@@ -414,7 +440,10 @@ describe('healthCheck()', () => {
   it('treats NXDOMAIN as healthy and REFUSED as unhealthy', async () => {
     const nx = await dnsServer(() => ({ rcode: 3 }));
     const refused = await dnsServer(() => ({ rcode: 5 }));
-    const report = await resolverFor([nx.server, refused.server]).healthCheck({ name: 'probe.example', type: 'A' });
+    const report = await resolverFor([nx.server, refused.server]).healthCheck({
+      name: 'probe.example',
+      type: 'A',
+    });
     expect(report[0]!.healthy).toBe(true);
     expect(report[1]!.healthy).toBe(false);
     expect(report[1]!.error!.code).toBe(DnsErrorCode.UNKNOWN);
@@ -424,7 +453,9 @@ describe('healthCheck()', () => {
 
   it('uses the healthCheck option for name, type and timeout', async () => {
     const s = await dnsServer(() => ({ answers: [] }));
-    const r = resolverFor([s.server], { healthCheck: { enabled: false, name: 'Health.Example.', type: 'SOA', timeout: 50 } });
+    const r = resolverFor([s.server], {
+      healthCheck: { enabled: false, name: 'Health.Example.', type: 'SOA', timeout: 50 },
+    });
     await r.healthCheck();
     expect(s.queries[0]).toMatchObject({ name: 'health.example', type: T.SOA });
   });
@@ -436,9 +467,14 @@ describe('healthCheck()', () => {
 
     const d = await dohServer(() => ({ answers: [] }));
     const doh = resolverFor(['192.0.2.53'], { type: 'doh', server: d.url });
-    expect(await doh.healthCheck()).toEqual([{ server: d.url, healthy: true, latency: expect.any(Number) }]);
+    expect(await doh.healthCheck()).toEqual([
+      { server: d.url, healthy: true, latency: expect.any(Number) },
+    ]);
     const broken = await dohServer(() => ({ answers: [] }), { status: 502 });
-    const report = await resolverFor(['192.0.2.53'], { type: 'doh', server: broken.url }).healthCheck();
+    const report = await resolverFor(['192.0.2.53'], {
+      type: 'doh',
+      server: broken.url,
+    }).healthCheck();
     expect(report[0]!.healthy).toBe(false);
     expect(report[0]!.error!.code).toBe(DnsErrorCode.NETWORK_ERROR);
     expect(getResolverHealth(doh.kernel, '192.0.2.53')).toBe(true);
@@ -454,15 +490,21 @@ describe('healthCheck()', () => {
 
   it('rejects invalid probe names and types', async () => {
     const r = resolverFor(['192.0.2.53']);
-    expect((await rejection(r.healthCheck({ name: 'bad..name' }))).code).toBe(DnsErrorCode.INVALID_QUERY);
-    expect((await rejection(r.healthCheck({ type: 'BOGUS' as never }))).code).toBe(DnsErrorCode.INVALID_QUERY);
+    expect((await rejection(r.healthCheck({ name: 'bad..name' }))).code).toBe(
+      DnsErrorCode.INVALID_QUERY
+    );
+    expect((await rejection(r.healthCheck({ type: 'BOGUS' as never }))).code).toBe(
+      DnsErrorCode.INVALID_QUERY
+    );
     expect(() => createResolver({ healthCheck: { name: 'bad..name' } })).toThrow(DnsError);
   });
 
   it('can be aborted', async () => {
     const s = await dnsServer(drop);
     const r = resolverFor([s.server]);
-    expect((await rejection(r.healthCheck({ signal: AbortSignal.abort() }))).code).toBe(DnsErrorCode.ABORTED);
+    expect((await rejection(r.healthCheck({ signal: AbortSignal.abort() }))).code).toBe(
+      DnsErrorCode.ABORTED
+    );
     expect(s.queries).toHaveLength(0);
 
     const controller = new AbortController();
@@ -525,15 +567,24 @@ describe('metrics plugin timers', () => {
       calls.push(r.resolve(`ok${i}.example`, 'A'));
       calls.push(r.resolve(`nx${i}.example`, 'A').catch((e) => e));
       if (i % 4 === 0) calls.push(r.resolve(`fail${i}.example`, 'A').catch((e) => e));
-      if (i % 8 === 0) calls.push(r.resolve(`timeout${i}.example`, 'A', { timeout: 50 }).catch((e) => e));
-      if (i % 8 === 4) calls.push(r.resolve(`abort${i}.example`, 'A', { signal: aborter.signal }).catch((e) => e));
+      if (i % 8 === 0)
+        calls.push(r.resolve(`timeout${i}.example`, 'A', { timeout: 50 }).catch((e) => e));
+      if (i % 8 === 4)
+        calls.push(r.resolve(`abort${i}.example`, 'A', { signal: aborter.signal }).catch((e) => e));
     }
     await until(() => timers.size > 0);
     setTimeout(() => aborter.abort(), 5);
     const results = await Promise.all(calls);
 
     const codes = new Set(results.filter((x) => x instanceof DnsError).map((x) => x.code));
-    expect(codes).toEqual(new Set([DnsErrorCode.NXDOMAIN, DnsErrorCode.SERVFAIL, DnsErrorCode.TIMEOUT, DnsErrorCode.ABORTED]));
+    expect(codes).toEqual(
+      new Set([
+        DnsErrorCode.NXDOMAIN,
+        DnsErrorCode.SERVFAIL,
+        DnsErrorCode.TIMEOUT,
+        DnsErrorCode.ABORTED,
+      ])
+    );
     await delay(0);
     expect(timers.size).toBe(0);
     expect(getMetrics(r.kernel, 'query-duration').length).toBeGreaterThanOrEqual(40);

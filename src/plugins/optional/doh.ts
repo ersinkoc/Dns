@@ -68,7 +68,7 @@ export const dohPlugin: DnsPlugin<DohPluginState & DnsKernelContext> = {
     kernel.setState('server', server ?? DEFAULT_SERVERS.cloudflare);
     kernel.setState('timeout', options.timeout ?? 5000);
     kernel.setState('headers', {
-      'Accept': 'application/dns-message',
+      Accept: 'application/dns-message',
       'Content-Type': 'application/dns-message',
     });
   },
@@ -98,7 +98,7 @@ export const dohPlugin: DnsPlugin<DohPluginState & DnsKernelContext> = {
 export async function dohQuery(
   kernel: PluginKernel,
   queryBuffer: Buffer,
-  options?: QueryOptions,
+  options?: QueryOptions
 ): Promise<Buffer> {
   const server = kernel.getState('server') as string;
   const timeout = options?.timeout ?? (kernel.getState('timeout') as number);
@@ -151,7 +151,7 @@ export async function dohQuery(
 export async function dohQueryGet(
   kernel: PluginKernel,
   queryBuffer: Buffer,
-  options?: QueryOptions,
+  options?: QueryOptions
 ): Promise<Buffer> {
   const server = kernel.getState('server') as string;
   const timeout = options?.timeout ?? (kernel.getState('timeout') as number);
@@ -200,10 +200,7 @@ export async function dohQueryGet(
  * dohSetServer(kernel, 'https://dns.google/dns-query');
  * ```
  */
-export function dohSetServer(
-  kernel: PluginKernel,
-  server: string,
-): void {
+export function dohSetServer(kernel: PluginKernel, server: string): void {
   kernel.setState('server', server);
 }
 
@@ -218,9 +215,7 @@ export function dohSetServer(
  * const server = dohGetServer(kernel);
  * ```
  */
-export function dohGetServer(
-  kernel: PluginKernel,
-): string {
+export function dohGetServer(kernel: PluginKernel): string {
   return kernel.getState('server') as string;
 }
 
@@ -236,11 +231,7 @@ export function dohGetServer(
  * dohSetHeader(kernel, 'X-Custom', 'value');
  * ```
  */
-export function dohSetHeader(
-  kernel: PluginKernel,
-  name: string,
-  value: string,
-): void {
+export function dohSetHeader(kernel: PluginKernel, name: string, value: string): void {
   const headers = kernel.getState('headers') as Record<string, string>;
   headers[name] = value;
 }
@@ -257,9 +248,7 @@ export function dohSetHeader(
  * console.log(config); // { server: '...', timeout: 5000, headers: {...} }
  * ```
  */
-export function dohGetConfig(
-  kernel: PluginKernel,
-): {
+export function dohGetConfig(kernel: PluginKernel): {
   server: string;
   timeout: number;
   headers: Record<string, string>;

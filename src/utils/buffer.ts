@@ -111,7 +111,9 @@ export function concatBuffers(buffers: Buffer[]): Buffer {
  */
 export function sliceBuffer(buffer: Buffer, start: number, end: number): Buffer {
   if (start < 0 || end > buffer.length || start > end) {
-    throw new RangeError(`Invalid slice range: [${start}, ${end}] for buffer of length ${buffer.length}`);
+    throw new RangeError(
+      `Invalid slice range: [${start}, ${end}] for buffer of length ${buffer.length}`
+    );
   }
   return buffer.subarray(start, end);
 }

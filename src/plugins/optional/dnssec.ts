@@ -83,14 +83,18 @@ export const dnssecPlugin: DnsPlugin<DnssecPluginState & DnsKernelContext> = {
     const opts =
       typeof options === 'boolean'
         ? { enabled: true, requireValid: true, trustAnchors: 'auto' as const }
-        : { enabled: true, requireValid: options.requireValid ?? true, trustAnchors: options.trustAnchors ?? 'auto' };
+        : {
+            enabled: true,
+            requireValid: options.requireValid ?? true,
+            trustAnchors: options.trustAnchors ?? 'auto',
+          };
 
     // Initialize state
     kernel.setState('enabled', opts.enabled);
     kernel.setState('requireValid', opts.requireValid);
     kernel.setState(
       'trustAnchors',
-      opts.trustAnchors === 'auto' ? ROOT_TRUST_ANCHORS : opts.trustAnchors,
+      opts.trustAnchors === 'auto' ? ROOT_TRUST_ANCHORS : opts.trustAnchors
     );
 
     // Listen for parsed response events
@@ -144,10 +148,7 @@ export const dnssecPlugin: DnsPlugin<DnssecPluginState & DnsKernelContext> = {
  * ```
  */
 // eslint-disable-next-line @typescript-eslint/require-await -- public API returns a Promise; errors must reach callers as rejections
-export async function validateDnssec(
-  kernel: PluginKernel,
-  _domain: string,
-): Promise<DnssecResult> {
+export async function validateDnssec(kernel: PluginKernel, _domain: string): Promise<DnssecResult> {
   const enabled = kernel.getState('enabled') as boolean;
 
   if (!enabled) {
@@ -175,10 +176,7 @@ export async function validateDnssec(
  * addTrustAnchor(kernel, 'root-key-...'));
  * ```
  */
-export function addTrustAnchor(
-  kernel: PluginKernel,
-  anchor: string,
-): void {
+export function addTrustAnchor(kernel: PluginKernel, anchor: string): void {
   const trustAnchors = kernel.getState('trustAnchors') as string[];
   trustAnchors.push(anchor);
 }
@@ -195,10 +193,7 @@ export function addTrustAnchor(
  * removeTrustAnchor(kernel, 'root-key-...');
  * ```
  */
-export function removeTrustAnchor(
-  kernel: PluginKernel,
-  anchor: string,
-): boolean {
+export function removeTrustAnchor(kernel: PluginKernel, anchor: string): boolean {
   const trustAnchors = kernel.getState('trustAnchors') as string[];
   const index = trustAnchors.indexOf(anchor);
   if (index === -1) return false;
@@ -217,9 +212,7 @@ export function removeTrustAnchor(
  * const anchors = getTrustAnchors(kernel);
  * ```
  */
-export function getTrustAnchors(
-  kernel: PluginKernel,
-): string[] {
+export function getTrustAnchors(kernel: PluginKernel): string[] {
   const trustAnchors = kernel.getState('trustAnchors') as string[];
   return [...trustAnchors];
 }
@@ -237,9 +230,7 @@ export function getTrustAnchors(
  * }
  * ```
  */
-export function isDnssecRequired(
-  kernel: PluginKernel,
-): boolean {
+export function isDnssecRequired(kernel: PluginKernel): boolean {
   return kernel.getState('requireValid') as boolean;
 }
 
@@ -254,9 +245,6 @@ export function isDnssecRequired(
  * setDnssecEnabled(kernel, true);
  * ```
  */
-export function setDnssecEnabled(
-  kernel: PluginKernel,
-  enabled: boolean,
-): void {
+export function setDnssecEnabled(kernel: PluginKernel, enabled: boolean): void {
   kernel.setState('enabled', enabled);
 }

@@ -221,8 +221,9 @@ describe('expandIPv6', () => {
   });
 
   it('should handle already expanded addresses', () => {
-    expect(expandIPv6('2001:0db8:0000:0000:0000:0000:0000:0001'))
-      .toBe('2001:0db8:0000:0000:0000:0000:0000:0001');
+    expect(expandIPv6('2001:0db8:0000:0000:0000:0000:0000:0001')).toBe(
+      '2001:0db8:0000:0000:0000:0000:0000:0001'
+    );
   });
 });
 
@@ -230,7 +231,9 @@ describe('compressIPv6', () => {
   it('should compress consecutive zeros', () => {
     expect(compressIPv6('2001:0000:0000:0000:0000:0000:0000:8888')).toBe('2001::8888');
     // Note: the implementation keeps leading zeros in non-compressed groups
-    expect(compressIPv6('fe80:0000:0000:0000:0202:b3ff:fe1e:8329')).toBe('fe80::0202:b3ff:fe1e:8329');
+    expect(compressIPv6('fe80:0000:0000:0000:0202:b3ff:fe1e:8329')).toBe(
+      'fe80::0202:b3ff:fe1e:8329'
+    );
   });
 
   it('should compress all zeros', () => {
@@ -281,14 +284,18 @@ describe('bufferToIPv4', () => {
 
 describe('bufferToIPv6', () => {
   it('should convert buffer to compressed IPv6 string', () => {
-    const buffer = Buffer.from([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01]);
+    const buffer = Buffer.from([
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x01,
+    ]);
     expect(bufferToIPv6(buffer)).toBe('::1');
   });
 
   it('should handle different addresses', () => {
-    const buffer = Buffer.from([0x20, 0x01, 0x04, 0x86, 0x00, 0x00, 0x00, 0x00,
-                                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x88, 0x88]);
+    const buffer = Buffer.from([
+      0x20, 0x01, 0x04, 0x86, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x88,
+      0x88,
+    ]);
     const result = bufferToIPv6(buffer);
     expect(result).toContain('2001');
     expect(result).toContain('8888');

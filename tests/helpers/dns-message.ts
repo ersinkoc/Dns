@@ -81,19 +81,51 @@ export const rd = {
   name: (n: string) => wireName(n),
   /** A compression pointer to the question name (offset 12) */
   pointerToQuestion: () => Buffer.from([0xc0, 0x0c]),
-  mx: (preference: number, exchange: string) => Buffer.concat([u16(preference), wireName(exchange)]),
+  mx: (preference: number, exchange: string) =>
+    Buffer.concat([u16(preference), wireName(exchange)]),
   txt: (...strings: string[]) =>
     Buffer.concat(strings.flatMap((s) => [Buffer.from([Buffer.byteLength(s)]), Buffer.from(s)])),
   srv: (priority: number, weight: number, port: number, target: string) =>
     Buffer.concat([u16(priority), u16(weight), u16(port), wireName(target)]),
-  soa: (ns: string, mbox: string, serial: number, refresh: number, retry: number, expire: number, min: number) =>
-    Buffer.concat([wireName(ns), wireName(mbox), u32(serial), u32(refresh), u32(retry), u32(expire), u32(min)]),
+  soa: (
+    ns: string,
+    mbox: string,
+    serial: number,
+    refresh: number,
+    retry: number,
+    expire: number,
+    min: number
+  ) =>
+    Buffer.concat([
+      wireName(ns),
+      wireName(mbox),
+      u32(serial),
+      u32(refresh),
+      u32(retry),
+      u32(expire),
+      u32(min),
+    ]),
   caa: (flags: number, tag: string, value: string) =>
-    Buffer.concat([Buffer.from([flags, tag.length]), Buffer.from(tag, 'ascii'), Buffer.from(value)]),
+    Buffer.concat([
+      Buffer.from([flags, tag.length]),
+      Buffer.from(tag, 'ascii'),
+      Buffer.from(value),
+    ]),
 };
 
 /** Record type numbers. */
-export const T = { A: 1, NS: 2, CNAME: 5, SOA: 6, PTR: 12, MX: 15, TXT: 16, AAAA: 28, SRV: 33, CAA: 257 };
+export const T = {
+  A: 1,
+  NS: 2,
+  CNAME: 5,
+  SOA: 6,
+  PTR: 12,
+  MX: 15,
+  TXT: 16,
+  AAAA: 28,
+  SRV: 33,
+  CAA: 257,
+};
 
 /** Parse the question of an (uncompressed) query. */
 export function parseQuestion(raw: Buffer, transport: Transport): Question {
@@ -124,7 +156,14 @@ export function buildReply(q: Question, reply: Reply): Buffer {
   if (reply.ad) flags |= 0x0020;
   flags |= (reply.rcode ?? 0) & 0x0f;
 
-  const header = Buffer.concat([u16(reply.id ?? q.id), u16(flags), u16(1), u16(answers.length), u16(0), u16(0)]);
+  const header = Buffer.concat([
+    u16(reply.id ?? q.id),
+    u16(flags),
+    u16(1),
+    u16(answers.length),
+    u16(0),
+    u16(0),
+  ]);
   // Echo the question exactly as sent
   const question = q.raw.subarray(12);
   const records = answers.map((a) =>
@@ -135,8 +174,7 @@ export function buildReply(q: Question, reply: Reply): Buffer {
       u32(a.ttl ?? 300),
       u16(a.rdata.length),
       a.rdata,
-    ]),
+    ])
   );
   return Buffer.concat([header, question, ...records]);
 }
-

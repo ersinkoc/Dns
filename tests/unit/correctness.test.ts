@@ -107,13 +107,21 @@ describe('decodeResponse bounds', () => {
 
 describe('record parsing', () => {
   it('parses CAA with the RFC 8659 tag-length octet', () => {
-    const rdata = Buffer.concat([Buffer.from([0x80, 9]), Buffer.from('issuewild'), Buffer.from(';')]);
+    const rdata = Buffer.concat([
+      Buffer.from([0x80, 9]),
+      Buffer.from('issuewild'),
+      Buffer.from(';'),
+    ]);
     expect(parseCAARecord(rdata)).toEqual({ critical: true, tag: 'issuewild', value: ';' });
   });
 
   it('does not throw on truncated CAA data', () => {
     expect(parseCAARecord(Buffer.alloc(0))).toEqual({ critical: false, tag: '', value: '' });
-    expect(parseCAARecord(Buffer.from([0, 10, 0x61]))).toEqual({ critical: false, tag: 'a', value: '' });
+    expect(parseCAARecord(Buffer.from([0, 10, 0x61]))).toEqual({
+      critical: false,
+      tag: 'a',
+      value: '',
+    });
   });
 
   it('joins TXT character-strings and keeps strings after an empty one', () => {
@@ -137,17 +145,41 @@ describe('IPv6 utilities', () => {
   });
 
   it('round-trips buffer -> string -> buffer', () => {
-    for (const hex of ['00000000000000000000000000000001', '20010db8000000000000000000000000', 'fe800000000000000202b3fffe1e8329']) {
+    for (const hex of [
+      '00000000000000000000000000000001',
+      '20010db8000000000000000000000000',
+      'fe800000000000000202b3fffe1e8329',
+    ]) {
       const buf = Buffer.from(hex, 'hex');
       expect(ipv6ToBuffer(bufferToIPv6(buf)).toString('hex')).toBe(hex);
     }
   });
 
   it('rejects malformed IPv6 addresses', () => {
-    for (const bad of ['1::2::3', '1:2:3', ':::', '1:2:3:4:5:6:7:8:9', '12345::', 'g::1', ':1:2:3:4:5:6:7', 'x:1.2.3.4', '1.2.3.4', '::1.2.3']) {
+    for (const bad of [
+      '1::2::3',
+      '1:2:3',
+      ':::',
+      '1:2:3:4:5:6:7:8:9',
+      '12345::',
+      'g::1',
+      ':1:2:3:4:5:6:7',
+      'x:1.2.3.4',
+      '1.2.3.4',
+      '::1.2.3',
+    ]) {
       expect(isValidIPv6(bad), bad).toBe(false);
     }
-    for (const good of ['::', '::1', '1::', '2001:db8::8a2e:370:7334', '1:2:3:4:5:6:7:8', '::ffff:192.0.2.1', '64:ff9b::192.0.2.33', '1:2:3:4:5:6:1.2.3.4']) {
+    for (const good of [
+      '::',
+      '::1',
+      '1::',
+      '2001:db8::8a2e:370:7334',
+      '1:2:3:4:5:6:7:8',
+      '::ffff:192.0.2.1',
+      '64:ff9b::192.0.2.33',
+      '1:2:3:4:5:6:1.2.3.4',
+    ]) {
       expect(isValidIPv6(good), good).toBe(true);
     }
   });
@@ -155,7 +187,7 @@ describe('IPv6 utilities', () => {
   it('expands IPv4-embedded addresses for reverse lookups', () => {
     expect(expandIPv6('::ffff:192.0.2.1')).toBe('0000:0000:0000:0000:0000:ffff:c000:0201');
     expect(ipv6ToReverse('::ffff:1.2.3.4')).toBe(
-      '4.0.3.0.2.0.1.0.f.f.f.f.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.ip6.arpa',
+      '4.0.3.0.2.0.1.0.f.f.f.f.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.ip6.arpa'
     );
     expect(() => ipToReverse('1::2::3')).toThrow(ValidationError);
   });
@@ -164,16 +196,37 @@ describe('IPv6 utilities', () => {
 describe('server address parsing', () => {
   it('accepts IPs, IPv6 and host names with optional ports', () => {
     expect(parseServerAddress('8.8.8.8')).toEqual({ host: '8.8.8.8', port: 53, family: 4 });
-    expect(parseServerAddress('127.0.0.1:5353')).toEqual({ host: '127.0.0.1', port: 5353, family: 4 });
-    expect(parseServerAddress('2606:4700:4700::1111')).toEqual({ host: '2606:4700:4700::1111', port: 53, family: 6 });
+    expect(parseServerAddress('127.0.0.1:5353')).toEqual({
+      host: '127.0.0.1',
+      port: 5353,
+      family: 4,
+    });
+    expect(parseServerAddress('2606:4700:4700::1111')).toEqual({
+      host: '2606:4700:4700::1111',
+      port: 53,
+      family: 6,
+    });
     expect(parseServerAddress('[::1]:5353')).toEqual({ host: '::1', port: 5353, family: 6 });
     expect(parseServerAddress('[::1]')).toEqual({ host: '::1', port: 53, family: 6 });
     expect(parseServerAddress('dns.google')).toEqual({ host: 'dns.google', port: 53, family: 0 });
-    expect(parseServerAddress('dns.google:853')).toEqual({ host: 'dns.google', port: 853, family: 0 });
+    expect(parseServerAddress('dns.google:853')).toEqual({
+      host: 'dns.google',
+      port: 853,
+      family: 0,
+    });
   });
 
   it('rejects invalid servers and ports', () => {
-    for (const bad of ['', 'invalid server!', '1.2.3.4:0', '1.2.3.4:65536', '[1.2.3.4]:53', '[::1]:x', 'a..b', 42 as unknown as string]) {
+    for (const bad of [
+      '',
+      'invalid server!',
+      '1.2.3.4:0',
+      '1.2.3.4:65536',
+      '[1.2.3.4]:53',
+      '[::1]:x',
+      'a..b',
+      42 as unknown as string,
+    ]) {
       expect(parseServerAddress(bad), String(bad)).toBeUndefined();
     }
   });
@@ -212,7 +265,11 @@ describe('plugin helpers', () => {
     expect(getNextResolver(k)).toBe('10.0.0.1');
     expect(getResolverHealth(k, '10.0.0.2')).toBe(true);
     // Rotation works again instead of being pinned to servers[0]
-    expect([getNextResolver(k), getNextResolver(k), getNextResolver(k)]).toEqual(['10.0.0.1', '10.0.0.2', '10.0.0.1']);
+    expect([getNextResolver(k), getNextResolver(k), getNextResolver(k)]).toEqual([
+      '10.0.0.1',
+      '10.0.0.2',
+      '10.0.0.1',
+    ]);
   });
 
   it('resolver-chain accepts IPv6 and host:port servers', () => {

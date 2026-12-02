@@ -62,7 +62,7 @@ export interface QueryBuilderOptions {
 export function buildQuery(
   domain: string,
   type: RecordType,
-  options: QueryBuilderOptions = {},
+  options: QueryBuilderOptions = {}
 ): Buffer {
   // Validate domain
   validateDomain(domain);
@@ -92,7 +92,7 @@ export function buildQueryWithId(
   id: number,
   domain: string,
   type: RecordType,
-  recursionDesired = true,
+  recursionDesired = true
 ): Buffer {
   validateDomain(domain);
   return encodeQueryWire(id, domain, type, recursionDesired);

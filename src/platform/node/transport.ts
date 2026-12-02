@@ -13,7 +13,13 @@ import dgram from 'node:dgram';
 import net from 'node:net';
 import { DnsError } from '../../errors.js';
 import { expandIPv6, type ServerAddress } from '../../utils/ip.js';
-import { cancelReason, isResponseTo, onCancel, toError, type QueryContext } from '../../core/transport.js';
+import {
+  cancelReason,
+  isResponseTo,
+  onCancel,
+  toError,
+  type QueryContext,
+} from '../../core/transport.js';
 
 /** Transport used when `type` is not set. @internal */
 export const DEFAULT_TRANSPORT = 'udp' as const;
@@ -35,7 +41,11 @@ function sameAddress(a: string, b: string, family: 0 | 4 | 6): boolean {
  *
  * @internal
  */
-export function udpExchange(addr: ServerAddress, query: Buffer, ctx: QueryContext): Promise<Buffer> {
+export function udpExchange(
+  addr: ServerAddress,
+  query: Buffer,
+  ctx: QueryContext
+): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     if (ctx.signal?.aborted) {
       reject(cancelReason(ctx.signal, ctx));
@@ -92,7 +102,11 @@ export function udpExchange(addr: ServerAddress, query: Buffer, ctx: QueryContex
  *
  * @internal
  */
-export function tcpExchange(addr: ServerAddress, query: Buffer, ctx: QueryContext): Promise<Buffer> {
+export function tcpExchange(
+  addr: ServerAddress,
+  query: Buffer,
+  ctx: QueryContext
+): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     if (ctx.signal?.aborted) {
       reject(cancelReason(ctx.signal, ctx));
@@ -143,7 +157,12 @@ export function tcpExchange(addr: ServerAddress, query: Buffer, ctx: QueryContex
     });
 
     socket.on('close', () => {
-      finish(DnsError.networkError(ctx.domain, new Error('Connection closed before a response was received')));
+      finish(
+        DnsError.networkError(
+          ctx.domain,
+          new Error('Connection closed before a response was received')
+        )
+      );
     });
   });
 }

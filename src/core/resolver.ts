@@ -40,9 +40,18 @@ import {
 } from './transport.js';
 import { Limiter } from './limiter.js';
 import { recordParserPlugin } from '../plugins/core/record-parser.js';
-import { resolverChainPlugin, getNextResolver, markResolverFailed } from '../plugins/core/resolver-chain.js';
+import {
+  resolverChainPlugin,
+  getNextResolver,
+  markResolverFailed,
+} from '../plugins/core/resolver-chain.js';
 import { queryBuilderPlugin } from '../plugins/core/query-builder.js';
-import { DEFAULT_TRANSPORT, randomQueryId, tcpExchange, udpExchange } from '../platform/node/transport.js';
+import {
+  DEFAULT_TRANSPORT,
+  randomQueryId,
+  tcpExchange,
+  udpExchange,
+} from '../platform/node/transport.js';
 
 /** Default DoH endpoint used when `type: 'doh'` is set without `server`. */
 const DEFAULT_DOH_SERVER = 'https://1.1.1.1/dns-query';
@@ -72,7 +81,10 @@ const NON_RETRYABLE = new Set<DnsErrorCode>([
 
 /** Whether `error` comes from cancellation (abort or destroy). @internal */
 function isCancellation(error: unknown): boolean {
-  return error instanceof DnsError && (error.code === DnsErrorCode.ABORTED || error.code === DnsErrorCode.DESTROYED);
+  return (
+    error instanceof DnsError &&
+    (error.code === DnsErrorCode.ABORTED || error.code === DnsErrorCode.DESTROYED)
+  );
 }
 
 /**
@@ -80,12 +92,16 @@ function isCancellation(error: unknown): boolean {
  *
  * @internal
  */
-function rcodeError(rcode: number, server: string, ctx: Pick<QueryContext, 'domain' | 'type'>): DnsError {
+function rcodeError(
+  rcode: number,
+  server: string,
+  ctx: Pick<QueryContext, 'domain' | 'type'>
+): DnsError {
   if (rcode === 2) return DnsError.servfail(ctx.domain, server);
   return new DnsError(
     DnsErrorCode.UNKNOWN,
     `DNS server ${server} answered ${RCODE_NAMES[rcode] ?? `RCODE ${rcode}`} for ${ctx.domain}`,
-    { domain: ctx.domain, recordType: ctx.type },
+    { domain: ctx.domain, recordType: ctx.type }
   );
 }
 
@@ -96,7 +112,9 @@ function rcodeError(rcode: number, server: string, ctx: Pick<QueryContext, 'doma
  * @internal
  */
 function copyRecords(records: readonly unknown[]): unknown[] {
-  return records.map((record) => (typeof record === 'object' && record !== null ? { ...record } : record));
+  return records.map((record) =>
+    typeof record === 'object' && record !== null ? { ...record } : record
+  );
 }
 
 /**
@@ -272,7 +290,10 @@ export class DnsResolver {
   private _normalizeOptions(options: ResolverOptions): ResolverOptions {
     const maxConcurrent = options.maxConcurrent ?? Number.POSITIVE_INFINITY;
     if (typeof maxConcurrent !== 'number' || !(maxConcurrent >= 1)) {
-      throw new ValidationError('maxConcurrent must be a number >= 1 (or Infinity)', options.maxConcurrent);
+      throw new ValidationError(
+        'maxConcurrent must be a number >= 1 (or Infinity)',
+        options.maxConcurrent
+      );
     }
 
     return {
@@ -283,8 +304,8 @@ export class DnsResolver {
       retries: options.retries ?? 2,
       retryDelay: options.retryDelay ?? 100,
       retryBackoff: options.retryBackoff ?? 'exponential',
-      cache: options.cache === true ? { enabled: true } : options.cache ?? { enabled: false },
-      dnssec: options.dnssec === true ? { enabled: true } : options.dnssec ?? { enabled: false },
+      cache: options.cache === true ? { enabled: true } : (options.cache ?? { enabled: false }),
+      dnssec: options.dnssec === true ? { enabled: true } : (options.dnssec ?? { enabled: false }),
       type: options.type ?? DEFAULT_TRANSPORT,
       server: options.server,
       rotationStrategy: options.rotationStrategy ?? 'failover',
@@ -315,7 +336,7 @@ export class DnsResolver {
   async resolve<T extends RecordType>(
     domain: string,
     type: T,
-    options?: QueryOptions,
+    options?: QueryOptions
   ): Promise<DnsResponse<RecordTypeMap[T]>> {
     return this._resolve(domain, type, options);
   }
@@ -363,7 +384,7 @@ export class DnsResolver {
   private async _resolve<T extends RecordType>(
     domain: string,
     type: T,
-    options?: QueryOptions,
+    options?: QueryOptions
   ): Promise<DnsResponse<RecordTypeMap[T]>> {
     const startTime = Date.now();
 
@@ -385,7 +406,10 @@ export class DnsResolver {
     }
 
     // Validate record type
-    if (typeof type !== 'string' || !Object.prototype.hasOwnProperty.call(RECORD_TYPE_VALUES, type)) {
+    if (
+      typeof type !== 'string' ||
+      !Object.prototype.hasOwnProperty.call(RECORD_TYPE_VALUES, type)
+    ) {
       throw DnsError.invalidQuery(domain, `Unsupported record type: ${String(type)}`);
     }
 
@@ -395,7 +419,8 @@ export class DnsResolver {
 
     // Check cache
     const cacheKey = `${normalizedDomain}:${type}`;
-    const cacheEntry = this._isCacheEnabled() && !options?.noCache ? this._checkCache(cacheKey) : undefined;
+    const cacheEntry =
+      this._isCacheEnabled() && !options?.noCache ? this._checkCache(cacheKey) : undefined;
     if (cacheEntry) {
       state.cacheStats.hits++;
       return {
@@ -416,24 +441,45 @@ export class DnsResolver {
     const retries = Math.max(0, this._options.retries ?? 2);
     const tried = new Set<string>();
     const scope = this._openScope(normalizedDomain, type, options?.signal);
-    const sleepCtx: QueryContext = { domain: normalizedDomain, type, timeout: 0, signal: scope.signal };
+    const sleepCtx: QueryContext = {
+      domain: normalizedDomain,
+      type,
+      timeout: 0,
+      signal: scope.signal,
+    };
     let lastError: unknown;
 
     try {
       for (let attempt = 0; attempt <= retries; attempt++) {
         if (attempt > 0) {
           const delay = this._retryDelay(attempt - 1);
-          await this.kernel.emit('retry', { attempt, maxRetries: retries, delay, error: lastError });
+          await this.kernel.emit('retry', {
+            attempt,
+            maxRetries: retries,
+            delay,
+            error: lastError,
+          });
           await sleep(delay, sleepCtx);
         }
 
         try {
-          const result = await this._executeQuery(normalizedDomain, type, options, tried, scope.signal);
+          const result = await this._executeQuery(
+            normalizedDomain,
+            type,
+            options,
+            tried,
+            scope.signal
+          );
           const duration = Date.now() - startTime;
 
           // Cache result (unless the resolver was destroyed meanwhile)
           if (this._isCacheEnabled() && !this._destroyed) {
-            this._cacheResult(cacheKey, copyRecords(result.records), result.ttl, this._cacheLifetime(result.ttl));
+            this._cacheResult(
+              cacheKey,
+              copyRecords(result.records),
+              result.ttl,
+              this._cacheLifetime(result.ttl)
+            );
           }
 
           // Update stats
@@ -496,7 +542,7 @@ export class DnsResolver {
     type: RecordType,
     options: QueryOptions | undefined,
     tried: Set<string>,
-    signal: AbortSignal,
+    signal: AbortSignal
   ): Promise<Omit<DnsResponse, 'cached' | 'duration'>> {
     /* v8 ignore next */
     const timeout = options?.timeout ?? this._options.timeout ?? 5000;
@@ -508,7 +554,7 @@ export class DnsResolver {
       timeout,
       () => DnsError.timeout(name, type, timeout),
       signal,
-      () => cancelReason(signal, base),
+      () => cancelReason(signal, base)
     );
     const ctx: QueryContext = { ...base, budget: Math.max(1, timeout - slot.waited) };
     const dnssec = this._dnssecSettings(options);
@@ -522,7 +568,9 @@ export class DnsResolver {
     }
 
     // Plugin hooks (query-builder / record-parser / metrics bookkeeping)
-    const state = this.kernel.context.customState as ResolverState & { queries?: Map<number, DnsQuery> };
+    const state = this.kernel.context.customState as ResolverState & {
+      queries?: Map<number, DnsQuery>;
+    };
     const dnsQuery: DnsQuery = { name, type, options };
     state.pendingQueries.set(id, dnsQuery);
     void this.kernel.emit('query', { queryId: id, query: dnsQuery, buffer: query });
@@ -556,7 +604,7 @@ export class DnsResolver {
     ctx: QueryContext,
     tried: Set<string>,
     options: QueryOptions | undefined,
-    dnssec: { enabled: boolean; requireValid: boolean },
+    dnssec: { enabled: boolean; requireValid: boolean }
   ): Promise<Omit<DnsResponse, 'cached' | 'duration'>> {
     let server: string;
     if (this._options.type === 'doh') {
@@ -618,7 +666,7 @@ export class DnsResolver {
     ctx: QueryContext,
     server: string,
     options: QueryOptions | undefined,
-    dnssec: { enabled: boolean; requireValid: boolean },
+    dnssec: { enabled: boolean; requireValid: boolean }
   ): Omit<DnsResponse, 'cached' | 'duration'> {
     let decoded: ReturnType<typeof decodeResponse>;
     let records: unknown[];
@@ -633,7 +681,7 @@ export class DnsResolver {
       throw new DnsError(
         DnsErrorCode.UNKNOWN,
         `Malformed DNS response from ${server} for ${ctx.domain}: ${toError(error).message}`,
-        { domain: ctx.domain, recordType: ctx.type, cause: toError(error) },
+        { domain: ctx.domain, recordType: ctx.type, cause: toError(error) }
       );
     }
 
@@ -691,7 +739,9 @@ export class DnsResolver {
 
     try {
       const ctx: QueryContext = { domain: name, type, timeout, signal: scope.signal };
-      const report = await Promise.all(servers.map((server) => this._probe(server, queryName, ctx)));
+      const report = await Promise.all(
+        servers.map((server) => this._probe(server, queryName, ctx))
+      );
 
       if (!doh && !this._destroyed) {
         for (const entry of report) {
@@ -716,20 +766,30 @@ export class DnsResolver {
    * @throws {DnsError} `INVALID_QUERY` for an invalid name or type
    * @internal
    */
-  private _healthSpec(options: HealthCheckOptions): { name: string; queryName: string; type: RecordType; timeout: number } {
-    const config: HealthCheckOptions = typeof this._options.healthCheck === 'object' ? this._options.healthCheck : {};
+  private _healthSpec(options: HealthCheckOptions): {
+    name: string;
+    queryName: string;
+    type: RecordType;
+    timeout: number;
+  } {
+    const config: HealthCheckOptions =
+      typeof this._options.healthCheck === 'object' ? this._options.healthCheck : {};
     const name = options.name ?? config.name ?? '.';
     const type = options.type ?? config.type ?? 'NS';
     /* v8 ignore next */
     const resolverTimeout = this._options.timeout ?? 5000;
-    const timeout = options.timeout ?? config.timeout ?? Math.min(resolverTimeout, DEFAULT_HEALTH_TIMEOUT);
+    const timeout =
+      options.timeout ?? config.timeout ?? Math.min(resolverTimeout, DEFAULT_HEALTH_TIMEOUT);
 
     // '.' (root) or a regular name
     const queryName = name === '.' ? '' : toQueryName(String(name));
     if (queryName !== '' && !isValidQueryName(queryName)) {
       throw DnsError.invalidQuery(String(name), 'Invalid domain name');
     }
-    if (typeof type !== 'string' || !Object.prototype.hasOwnProperty.call(RECORD_TYPE_VALUES, type)) {
+    if (
+      typeof type !== 'string' ||
+      !Object.prototype.hasOwnProperty.call(RECORD_TYPE_VALUES, type)
+    ) {
       throw DnsError.invalidQuery(String(name), `Unsupported record type: ${String(type)}`);
     }
     return { name, queryName, type, timeout };
@@ -743,7 +803,11 @@ export class DnsResolver {
   private async _probe(server: string, name: string, ctx: QueryContext): Promise<ServerHealth> {
     const started = Date.now();
     try {
-      const response = await this._exchange(server, encodeQuery(randomQueryId(), name, ctx.type, true), ctx);
+      const response = await this._exchange(
+        server,
+        encodeQuery(randomQueryId(), name, ctx.type, true),
+        ctx
+      );
       const rcode = readU16(response, 2) & 0x0f;
       const latency = Date.now() - started;
       if (rcode === 0 || rcode === 3) return { server, healthy: true, latency };
@@ -762,12 +826,19 @@ export class DnsResolver {
   private _startHealthChecks(): void {
     const option = this._options.healthCheck;
     const config: HealthCheckOptions | undefined =
-      option === true ? {} : typeof option === 'object' && option.enabled !== false ? option : undefined;
+      option === true
+        ? {}
+        : typeof option === 'object' && option.enabled !== false
+          ? option
+          : undefined;
     if (!config) return;
     // Reject an invalid probe name/type now rather than failing every check later
     this._healthSpec({});
 
-    const interval = config.interval !== undefined && config.interval > 0 ? config.interval : DEFAULT_HEALTH_INTERVAL;
+    const interval =
+      config.interval !== undefined && config.interval > 0
+        ? config.interval
+        : DEFAULT_HEALTH_INTERVAL;
     this._healthTimer = setInterval(() => {
       if (this._healthRunning) return;
       this._healthRunning = true;
@@ -782,7 +853,6 @@ export class DnsResolver {
     // Background checks must not keep the process alive
     (this._healthTimer as { unref?: () => void }).unref?.();
   }
-
 
   /**
    * Choose the server for the next attempt, preferring servers that have not
@@ -825,7 +895,8 @@ export class DnsResolver {
    */
   private _dnssecSettings(options?: QueryOptions): { enabled: boolean; requireValid: boolean } {
     // `_normalizeOptions` turns `true`/`undefined` into an object; `false` stays false
-    const config: Partial<DnssecOptions> = typeof this._options.dnssec === 'object' ? this._options.dnssec : {};
+    const config: Partial<DnssecOptions> =
+      typeof this._options.dnssec === 'object' ? this._options.dnssec : {};
     return {
       enabled: options?.dnssec ?? config.enabled === true,
       requireValid: config.enabled === true && config.requireValid === true,
@@ -920,9 +991,13 @@ export class DnsResolver {
     // Check cache size limit
     // Note: _options.cache is always normalized to an object, so outer else branch is defensive
     /* v8 ignore next 3 */
-    const maxSize = (this._options.cache === true || (this._options.cache && typeof this._options.cache === 'object'))
-      ? (this._options.cache === true ? 1000 : (this._options.cache.maxSize ?? 1000))
-      : 1000;
+    const maxSize =
+      this._options.cache === true ||
+      (this._options.cache && typeof this._options.cache === 'object')
+        ? this._options.cache === true
+          ? 1000
+          : (this._options.cache.maxSize ?? 1000)
+        : 1000;
     if (cache.size > maxSize) {
       // Evict the least recently used entry (first in map order)
       cache.delete(cache.keys().next().value as string);
@@ -1001,7 +1076,8 @@ export class DnsResolver {
       failedQueries: stats.failedQueries,
       // Only answered network queries add to totalDuration (cache hits and
       // failures do not), so average over those.
-      averageDuration: stats.successfulQueries > 0 ? stats.totalDuration / stats.successfulQueries : 0,
+      averageDuration:
+        stats.successfulQueries > 0 ? stats.totalDuration / stats.successfulQueries : 0,
     };
   }
 

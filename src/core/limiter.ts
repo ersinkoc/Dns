@@ -47,7 +47,12 @@ export class Limiter {
    * @param signal - Cancels the wait; rejects with `onAbort()`
    * @param onAbort - Error to reject with when `signal` aborts
    */
-  acquire(timeout: number, onTimeout: () => Error, signal?: AbortSignal, onAbort?: () => Error): Promise<Slot> {
+  acquire(
+    timeout: number,
+    onTimeout: () => Error,
+    signal?: AbortSignal,
+    onAbort?: () => Error
+  ): Promise<Slot> {
     if (signal?.aborted) return Promise.reject(onAbort!());
     if (this._active < this.max) {
       this._active++;

@@ -43,7 +43,12 @@ describe('byte helpers on Uint8Array', () => {
 
   it('throws RangeError (ERR_OUT_OF_RANGE) outside the array, like Buffer', () => {
     const bytes = u8(1, 2, 3);
-    for (const fn of [() => readU16(bytes, 2), () => readU32(bytes, 0), () => writeU16(bytes, 1, -1), () => readU16(bytes, 0.5)]) {
+    for (const fn of [
+      () => readU16(bytes, 2),
+      () => readU32(bytes, 0),
+      () => writeU16(bytes, 1, -1),
+      () => readU16(bytes, 0.5),
+    ]) {
       expect(fn).toThrow(RangeError);
     }
     try {
@@ -109,7 +114,9 @@ describe('transport helpers', () => {
     expect(other.message).toBe('Query aborted: example.com A');
     expect(DnsError.aborted('example.com').message).toBe('Query aborted: example.com');
     expect(DnsError.destroyed().message).toBe('Resolver has been destroyed');
-    expect(DnsError.destroyed('example.com').message).toBe('Resolver has been destroyed: example.com');
+    expect(DnsError.destroyed('example.com').message).toBe(
+      'Resolver has been destroyed: example.com'
+    );
   });
 
   it('onCancel without a signal is a no-op', () => {
@@ -121,7 +128,12 @@ describe('transport helpers', () => {
     const aborted = { ...ctx, signal };
     const addr = { host: '127.0.0.1', port: 9, family: 4 as const };
     const query = Buffer.alloc(12);
-    for (const p of [sleep(10_000, aborted), dohExchange('http://127.0.0.1:9/', query, aborted), udpExchange(addr, query, aborted), tcpExchange(addr, query, aborted)]) {
+    for (const p of [
+      sleep(10_000, aborted),
+      dohExchange('http://127.0.0.1:9/', query, aborted),
+      udpExchange(addr, query, aborted),
+      tcpExchange(addr, query, aborted),
+    ]) {
       await expect(p).rejects.toMatchObject({ code: DnsErrorCode.ABORTED });
     }
     await expect(sleep(1)).resolves.toBeUndefined();
@@ -159,14 +171,26 @@ describe('Limiter', () => {
   it('rejects waiters on timeout and abort', async () => {
     const limiter = new Limiter(1);
     const slot = await limiter.acquire(1000, () => new Error('t'));
-    await expect(limiter.acquire(10, () => new Error('waited too long'))).rejects.toThrow('waited too long');
+    await expect(limiter.acquire(10, () => new Error('waited too long'))).rejects.toThrow(
+      'waited too long'
+    );
     const controller = new AbortController();
-    const waiting = limiter.acquire(1000, () => new Error('t'), controller.signal, () => new Error('aborted'));
+    const waiting = limiter.acquire(
+      1000,
+      () => new Error('t'),
+      controller.signal,
+      () => new Error('aborted')
+    );
     controller.abort();
     await expect(waiting).rejects.toThrow('aborted');
-    await expect(limiter.acquire(1000, () => new Error('t'), AbortSignal.abort(), () => new Error('pre-aborted'))).rejects.toThrow(
-      'pre-aborted',
-    );
+    await expect(
+      limiter.acquire(
+        1000,
+        () => new Error('t'),
+        AbortSignal.abort(),
+        () => new Error('pre-aborted')
+      )
+    ).rejects.toThrow('pre-aborted');
     expect(limiter.queued).toBe(0);
     slot.release();
     expect(limiter.active).toBe(0);

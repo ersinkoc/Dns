@@ -44,7 +44,7 @@ export class DnsError extends Error {
       domain?: string;
       recordType?: string;
       cause?: Error;
-    },
+    }
   ) {
     super(message);
     this.name = 'DnsError';
@@ -89,7 +89,7 @@ export class DnsError extends Error {
     return new DnsError(
       DnsErrorCode.TIMEOUT,
       `Query timed out after ${timeout}ms: ${domain} ${recordType}`,
-      { domain, recordType },
+      { domain, recordType }
     );
   }
 
@@ -109,7 +109,7 @@ export class DnsError extends Error {
     return new DnsError(
       DnsErrorCode.SERVFAIL,
       `Server failed to respond: ${server} for ${domain}`,
-      { domain },
+      { domain }
     );
   }
 
@@ -129,7 +129,7 @@ export class DnsError extends Error {
     return new DnsError(
       DnsErrorCode.DNSSEC_INVALID,
       `DNSSEC validation failed for ${domain}: ${reason}`,
-      { domain },
+      { domain }
     );
   }
 
@@ -146,11 +146,9 @@ export class DnsError extends Error {
    * ```
    */
   static invalidQuery(domain: string, reason: string): DnsError {
-    return new DnsError(
-      DnsErrorCode.INVALID_QUERY,
-      `Invalid query for ${domain}: ${reason}`,
-      { domain },
-    );
+    return new DnsError(DnsErrorCode.INVALID_QUERY, `Invalid query for ${domain}: ${reason}`, {
+      domain,
+    });
   }
 
   /**
@@ -169,7 +167,7 @@ export class DnsError extends Error {
     return new DnsError(
       DnsErrorCode.NETWORK_ERROR,
       `Network error while querying ${domain}: ${cause.message}`,
-      { domain, cause },
+      { domain, cause }
     );
   }
 
@@ -190,7 +188,7 @@ export class DnsError extends Error {
     return new DnsError(
       DnsErrorCode.ABORTED,
       `Query aborted: ${domain}${recordType ? ` ${recordType}` : ''}`,
-      { domain, recordType, cause: reason instanceof Error ? reason : undefined },
+      { domain, recordType, cause: reason instanceof Error ? reason : undefined }
     );
   }
 
@@ -210,7 +208,7 @@ export class DnsError extends Error {
     return new DnsError(
       DnsErrorCode.DESTROYED,
       `Resolver has been destroyed${domain ? `: ${domain}${recordType ? ` ${recordType}` : ''}` : ''}`,
-      { domain, recordType },
+      { domain, recordType }
     );
   }
 

@@ -88,14 +88,15 @@ export const cachePlugin: DnsPlugin<CachePluginState & DnsKernelContext> = {
       return; // Cache disabled
     }
 
-    const opts = typeof options === 'boolean' ? DEFAULT_OPTIONS : { ...DEFAULT_OPTIONS, ...options };
+    const opts =
+      typeof options === 'boolean' ? DEFAULT_OPTIONS : { ...DEFAULT_OPTIONS, ...options };
 
     // Never take over state that someone else owns: a DnsResolver keeps its
     // own cache and statistics under these keys, and replacing them broke
     // `getStats()` and the built-in cache.
     if (kernel.getState('cache') !== undefined || kernel.getState('stats') !== undefined) {
       throw new Error(
-        'the kernel already has "cache"/"stats" state (a DnsResolver has a built-in cache: use its `cache` option)',
+        'the kernel already has "cache"/"stats" state (a DnsResolver has a built-in cache: use its `cache` option)'
       );
     }
 
@@ -153,63 +154,68 @@ export const cachePlugin: DnsPlugin<CachePluginState & DnsKernelContext> = {
     });
 
     // Listen for parsed response events to cache results
-    kernel.on(
-      'parsed-response',
-      (event) => {
-        const data = event as { query: { name: string; type: string }; records: unknown[]; ttl: number };
-        const cache = kernel.getState('cache');
-        /* v8 ignore next */
-        if (!cache) return;
+    kernel.on('parsed-response', (event) => {
+      const data = event as {
+        query: { name: string; type: string };
+        records: unknown[];
+        ttl: number;
+      };
+      const cache = kernel.getState('cache');
+      /* v8 ignore next */
+      if (!cache) return;
 
-        const key = `${data.query.name}:${data.query.type}`;
-        const respectTtl = kernel.getState('respectTtl') as boolean;
-        const minTtl = kernel.getState('minTtl') as number;
-        const maxTtl = kernel.getState('maxTtl') as number;
-        const maxSize = kernel.getState('maxSize') as number;
+      const key = `${data.query.name}:${data.query.type}`;
+      const respectTtl = kernel.getState('respectTtl') as boolean;
+      const minTtl = kernel.getState('minTtl') as number;
+      const maxTtl = kernel.getState('maxTtl') as number;
+      const maxSize = kernel.getState('maxSize') as number;
 
-        // Calculate TTL
-        let ttl = data.ttl;
-        if (respectTtl) {
-          ttl = Math.max(minTtl, Math.min(maxTtl, ttl));
-        } else {
-          ttl = maxTtl;
-        }
+      // Calculate TTL
+      let ttl = data.ttl;
+      if (respectTtl) {
+        ttl = Math.max(minTtl, Math.min(maxTtl, ttl));
+      } else {
+        ttl = maxTtl;
+      }
 
-        // Create cache entry
-        const entry: CacheEntry = {
-          value: data.records,
-          createdAt: Date.now(),
-          expiresAt: Date.now() + ttl * 1000,
-        };
+      // Create cache entry
+      const entry: CacheEntry = {
+        value: data.records,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + ttl * 1000,
+      };
 
-        // Check cache size
-        if (cache.size >= maxSize && !cache.has(key)) {
-          // Evict least recently used
-          const accessOrder = kernel.getState('accessOrder') as string[];
-          const lruKey = accessOrder.shift();
-          if (lruKey) {
-            cache.delete(lruKey);
-            const stats = kernel.getState('stats') as { hits: number; misses: number; evictions: number };
-            stats.evictions++;
-          }
-        }
-
-        // Store entry
-        cache.set(key, entry);
-
-        // Update access order
+      // Check cache size
+      if (cache.size >= maxSize && !cache.has(key)) {
+        // Evict least recently used
         const accessOrder = kernel.getState('accessOrder') as string[];
-        const index = accessOrder.indexOf(key);
-        if (index > -1) {
-          accessOrder.splice(index, 1);
+        const lruKey = accessOrder.shift();
+        if (lruKey) {
+          cache.delete(lruKey);
+          const stats = kernel.getState('stats') as {
+            hits: number;
+            misses: number;
+            evictions: number;
+          };
+          stats.evictions++;
         }
-        accessOrder.push(key);
+      }
 
-        // Update stats
-        const stats = kernel.getState('stats') as { hits: number; misses: number; evictions: number };
-        stats.misses++;
-      },
-    );
+      // Store entry
+      cache.set(key, entry);
+
+      // Update access order
+      const accessOrder = kernel.getState('accessOrder') as string[];
+      const index = accessOrder.indexOf(key);
+      if (index > -1) {
+        accessOrder.splice(index, 1);
+      }
+      accessOrder.push(key);
+
+      // Update stats
+      const stats = kernel.getState('stats') as { hits: number; misses: number; evictions: number };
+      stats.misses++;
+    });
   },
 
   onDestroy() {
@@ -230,10 +236,7 @@ export const cachePlugin: DnsPlugin<CachePluginState & DnsKernelContext> = {
  * const value = cacheGet(kernel, 'example.com:A');
  * ```
  */
-export function cacheGet<T = unknown>(
-  kernel: PluginKernel,
-  key: string,
-): T | undefined {
+export function cacheGet<T = unknown>(kernel: PluginKernel, key: string): T | undefined {
   const cache = (kernel as CacheKernel).getState('cache');
   /* v8 ignore next */
   if (!cache) return undefined;
@@ -272,12 +275,7 @@ export function cacheGet<T = unknown>(
  * cacheSet(kernel, 'example.com:A', records, 3600);
  * ```
  */
-export function cacheSet(
-  kernel: PluginKernel,
-  key: string,
-  value: unknown,
-  ttl: number,
-): void {
+export function cacheSet(kernel: PluginKernel, key: string, value: unknown, ttl: number): void {
   const cache = (kernel as CacheKernel).getState('cache');
   /* v8 ignore next */
   if (!cache) return;
@@ -312,10 +310,7 @@ export function cacheSet(
  * cacheDelete(kernel, 'example.com:A');
  * ```
  */
-export function cacheDelete(
-  kernel: PluginKernel,
-  key: string,
-): boolean {
+export function cacheDelete(kernel: PluginKernel, key: string): boolean {
   const cache = (kernel as CacheKernel).getState('cache');
   /* v8 ignore next */
   if (!cache) return false;

@@ -4,7 +4,15 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { DnsKernel } from '../../src/kernel.js';
-import { dohPlugin, dohQuery, dohQueryGet, dohSetServer, dohGetServer, dohSetHeader, dohGetConfig } from '../../src/plugins/optional/doh.js';
+import {
+  dohPlugin,
+  dohQuery,
+  dohQueryGet,
+  dohSetServer,
+  dohGetServer,
+  dohSetHeader,
+  dohGetConfig,
+} from '../../src/plugins/optional/doh.js';
 
 // A fetch that never answers on its own: it only settles when its signal aborts
 function hangingFetch() {
@@ -16,7 +24,7 @@ function hangingFetch() {
           error.name = 'AbortError';
           reject(error);
         });
-      }),
+      })
   );
 }
 
@@ -201,7 +209,7 @@ describe('dohQuery function', () => {
       expect.objectContaining({
         method: 'POST',
         body: queryBuffer,
-      }),
+      })
     );
     expect(result).toBeInstanceOf(Buffer);
   });
@@ -211,7 +219,9 @@ describe('dohQuery function', () => {
     vi.spyOn(global, 'fetch').mockResolvedValueOnce(mockResponse);
 
     const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
-    await expect(dohQuery(kernel, queryBuffer)).rejects.toThrow('DoH request failed: 500 Internal Server Error');
+    await expect(dohQuery(kernel, queryBuffer)).rejects.toThrow(
+      'DoH request failed: 500 Internal Server Error'
+    );
   });
 
   it('should throw timeout error on AbortError', async () => {
@@ -227,7 +237,9 @@ describe('dohQuery function', () => {
     const fetchSpy = hangingFetch();
 
     const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
-    await expect(dohQuery(kernel, queryBuffer, { timeout: 5 })).rejects.toThrow('DoH request timed out after 5ms');
+    await expect(dohQuery(kernel, queryBuffer, { timeout: 5 })).rejects.toThrow(
+      'DoH request timed out after 5ms'
+    );
     expect(fetchSpy.mock.calls[0]![1]!.signal!.aborted).toBe(true);
   });
 
@@ -273,7 +285,7 @@ describe('dohQueryGet function', () => {
       expect.stringContaining('https://1.1.1.1/dns-query?dns='),
       expect.objectContaining({
         headers: { Accept: 'application/dns-message' },
-      }),
+      })
     );
     expect(result).toBeInstanceOf(Buffer);
   });
@@ -286,7 +298,8 @@ describe('dohQueryGet function', () => {
     const queryBuffer = Buffer.from([0xfb, 0xef, 0xbe, 0xff, 0xff]);
     await dohQueryGet(kernel, queryBuffer);
 
-    const callArg = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls[0]![0] as string;
+    const callArg = (fetch as unknown as { mock: { calls: string[][] } }).mock
+      .calls[0]![0] as string;
     // Extract just the encoded part after ?dns=
     const dnsParam = callArg.split('?dns=')[1];
     // Check that base64url encoding was applied (no +, /, = in the encoded data)
@@ -300,7 +313,9 @@ describe('dohQueryGet function', () => {
     vi.spyOn(global, 'fetch').mockResolvedValueOnce(mockResponse);
 
     const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
-    await expect(dohQueryGet(kernel, queryBuffer)).rejects.toThrow('DoH request failed: 404 Not Found');
+    await expect(dohQueryGet(kernel, queryBuffer)).rejects.toThrow(
+      'DoH request failed: 404 Not Found'
+    );
   });
 
   it('should throw timeout error on AbortError', async () => {
@@ -316,7 +331,9 @@ describe('dohQueryGet function', () => {
     const fetchSpy = hangingFetch();
 
     const queryBuffer = Buffer.from([0x00, 0x01, 0x00, 0x00]);
-    await expect(dohQueryGet(kernel, queryBuffer, { timeout: 5 })).rejects.toThrow('DoH request timed out after 5ms');
+    await expect(dohQueryGet(kernel, queryBuffer, { timeout: 5 })).rejects.toThrow(
+      'DoH request timed out after 5ms'
+    );
     expect(fetchSpy.mock.calls[0]![1]!.signal!.aborted).toBe(true);
   });
 

@@ -395,25 +395,53 @@ describe('record parser query lifecycle', () => {
 
     // Send a valid response buffer
     const validResponse = Buffer.from([
-      0x00, 0x7b, // ID: 123
-      0x81, 0x80, // Flags: QR=1, Opcode=0, AA=0, TC=0, RD=1, RA=1, Z=0, RCODE=0
-      0x00, 0x01, // QDCOUNT: 1
-      0x00, 0x01, // ANCOUNT: 1
-      0x00, 0x00, // NSCOUNT: 0
-      0x00, 0x00, // ARCOUNT: 0
+      0x00,
+      0x7b, // ID: 123
+      0x81,
+      0x80, // Flags: QR=1, Opcode=0, AA=0, TC=0, RD=1, RA=1, Z=0, RCODE=0
+      0x00,
+      0x01, // QDCOUNT: 1
+      0x00,
+      0x01, // ANCOUNT: 1
+      0x00,
+      0x00, // NSCOUNT: 0
+      0x00,
+      0x00, // ARCOUNT: 0
       // Question
-      0x07, 'e'.charCodeAt(0), 'x'.charCodeAt(0), 'a'.charCodeAt(0), 'm'.charCodeAt(0), 'p'.charCodeAt(0), 'l'.charCodeAt(0), 'e'.charCodeAt(0),
-      0x03, 'c'.charCodeAt(0), 'o'.charCodeAt(0), 'm'.charCodeAt(0),
+      0x07,
+      'e'.charCodeAt(0),
+      'x'.charCodeAt(0),
+      'a'.charCodeAt(0),
+      'm'.charCodeAt(0),
+      'p'.charCodeAt(0),
+      'l'.charCodeAt(0),
+      'e'.charCodeAt(0),
+      0x03,
+      'c'.charCodeAt(0),
+      'o'.charCodeAt(0),
+      'm'.charCodeAt(0),
       0x00, // Root
-      0x00, 0x01, // Type: A (1)
-      0x00, 0x01, // Class: IN (1)
+      0x00,
+      0x01, // Type: A (1)
+      0x00,
+      0x01, // Class: IN (1)
       // Answer
-      0xc0, 0x0c, // Name pointer to example.com
-      0x00, 0x01, // Type: A (1)
-      0x00, 0x01, // Class: IN (1)
-      0x00, 0x00, 0x01, 0x2c, // TTL: 300
-      0x00, 0x04, // RDLENGTH: 4
-      0x5d, 0xb8, 0xd8, 0x22, // RDATA: 93.184.216.34
+      0xc0,
+      0x0c, // Name pointer to example.com
+      0x00,
+      0x01, // Type: A (1)
+      0x00,
+      0x01, // Class: IN (1)
+      0x00,
+      0x00,
+      0x01,
+      0x2c, // TTL: 300
+      0x00,
+      0x04, // RDLENGTH: 4
+      0x5d,
+      0xb8,
+      0xd8,
+      0x22, // RDATA: 93.184.216.34
     ]);
 
     await kernel.emit('response', {
@@ -469,18 +497,36 @@ describe('record parser error handling', () => {
 
     // Send NXDOMAIN response (RCODE=3)
     const nxdomainResponse = Buffer.from([
-      0x00, 0x7b, // ID: 123
-      0x81, 0x83, // Flags: QR=1, RCODE=3 (NXDOMAIN)
-      0x00, 0x01, // QDCOUNT: 1
-      0x00, 0x00, // ANCOUNT: 0
-      0x00, 0x00, // NSCOUNT: 0
-      0x00, 0x00, // ARCOUNT: 0
+      0x00,
+      0x7b, // ID: 123
+      0x81,
+      0x83, // Flags: QR=1, RCODE=3 (NXDOMAIN)
+      0x00,
+      0x01, // QDCOUNT: 1
+      0x00,
+      0x00, // ANCOUNT: 0
+      0x00,
+      0x00, // NSCOUNT: 0
+      0x00,
+      0x00, // ARCOUNT: 0
       // Question
-      0x07, 'e'.charCodeAt(0), 'x'.charCodeAt(0), 'a'.charCodeAt(0), 'm'.charCodeAt(0), 'p'.charCodeAt(0), 'l'.charCodeAt(0), 'e'.charCodeAt(0),
-      0x03, 'c'.charCodeAt(0), 'o'.charCodeAt(0), 'm'.charCodeAt(0),
+      0x07,
+      'e'.charCodeAt(0),
+      'x'.charCodeAt(0),
+      'a'.charCodeAt(0),
+      'm'.charCodeAt(0),
+      'p'.charCodeAt(0),
+      'l'.charCodeAt(0),
+      'e'.charCodeAt(0),
+      0x03,
+      'c'.charCodeAt(0),
+      'o'.charCodeAt(0),
+      'm'.charCodeAt(0),
       0x00, // Root
-      0x00, 0x01, // Type: A (1)
-      0x00, 0x01, // Class: IN (1)
+      0x00,
+      0x01, // Type: A (1)
+      0x00,
+      0x01, // Class: IN (1)
     ]);
 
     await kernel.emit('response', {
@@ -501,18 +547,36 @@ describe('record parser error handling', () => {
 
     // Send SERVFAIL response (RCODE=2)
     const servfailResponse = Buffer.from([
-      0x00, 0x7b, // ID: 123
-      0x81, 0x82, // Flags: QR=1, RCODE=2 (SERVFAIL)
-      0x00, 0x01, // QDCOUNT: 1
-      0x00, 0x00, // ANCOUNT: 0
-      0x00, 0x00, // NSCOUNT: 0
-      0x00, 0x00, // ARCOUNT: 0
+      0x00,
+      0x7b, // ID: 123
+      0x81,
+      0x82, // Flags: QR=1, RCODE=2 (SERVFAIL)
+      0x00,
+      0x01, // QDCOUNT: 1
+      0x00,
+      0x00, // ANCOUNT: 0
+      0x00,
+      0x00, // NSCOUNT: 0
+      0x00,
+      0x00, // ARCOUNT: 0
       // Question
-      0x07, 'e'.charCodeAt(0), 'x'.charCodeAt(0), 'a'.charCodeAt(0), 'm'.charCodeAt(0), 'p'.charCodeAt(0), 'l'.charCodeAt(0), 'e'.charCodeAt(0),
-      0x03, 'c'.charCodeAt(0), 'o'.charCodeAt(0), 'm'.charCodeAt(0),
+      0x07,
+      'e'.charCodeAt(0),
+      'x'.charCodeAt(0),
+      'a'.charCodeAt(0),
+      'm'.charCodeAt(0),
+      'p'.charCodeAt(0),
+      'l'.charCodeAt(0),
+      'e'.charCodeAt(0),
+      0x03,
+      'c'.charCodeAt(0),
+      'o'.charCodeAt(0),
+      'm'.charCodeAt(0),
       0x00, // Root
-      0x00, 0x01, // Type: A (1)
-      0x00, 0x01, // Class: IN (1)
+      0x00,
+      0x01, // Type: A (1)
+      0x00,
+      0x01, // Class: IN (1)
     ]);
 
     await kernel.emit('response', {
@@ -532,18 +596,36 @@ describe('record parser error handling', () => {
     });
 
     const nxdomainResponse = Buffer.from([
-      0x00, 0x7b, // ID: 123
-      0x81, 0x83, // Flags: QR=1, RCODE=3 (NXDOMAIN)
-      0x00, 0x01, // QDCOUNT: 1
-      0x00, 0x00, // ANCOUNT: 0
-      0x00, 0x00, // NSCOUNT: 0
-      0x00, 0x00, // ARCOUNT: 0
-      // Question
-      0x07, 'e'.charCodeAt(0), 'x'.charCodeAt(0), 'a'.charCodeAt(0), 'm'.charCodeAt(0), 'p'.charCodeAt(0), 'l'.charCodeAt(0), 'e'.charCodeAt(0),
-      0x03, 'c'.charCodeAt(0), 'o'.charCodeAt(0), 'm'.charCodeAt(0),
       0x00,
-      0x00, 0x01, // Type: A (1)
-      0x00, 0x01, // Class: IN (1)
+      0x7b, // ID: 123
+      0x81,
+      0x83, // Flags: QR=1, RCODE=3 (NXDOMAIN)
+      0x00,
+      0x01, // QDCOUNT: 1
+      0x00,
+      0x00, // ANCOUNT: 0
+      0x00,
+      0x00, // NSCOUNT: 0
+      0x00,
+      0x00, // ARCOUNT: 0
+      // Question
+      0x07,
+      'e'.charCodeAt(0),
+      'x'.charCodeAt(0),
+      'a'.charCodeAt(0),
+      'm'.charCodeAt(0),
+      'p'.charCodeAt(0),
+      'l'.charCodeAt(0),
+      'e'.charCodeAt(0),
+      0x03,
+      'c'.charCodeAt(0),
+      'o'.charCodeAt(0),
+      'm'.charCodeAt(0),
+      0x00,
+      0x00,
+      0x01, // Type: A (1)
+      0x00,
+      0x01, // Class: IN (1)
     ]);
 
     await kernel.emit('response', {
@@ -563,18 +645,36 @@ describe('record parser error handling', () => {
     });
 
     const servfailResponse = Buffer.from([
-      0x00, 0x7b, // ID: 123
-      0x81, 0x82, // Flags: QR=1, RCODE=2 (SERVFAIL)
-      0x00, 0x01, // QDCOUNT: 1
-      0x00, 0x00, // ANCOUNT: 0
-      0x00, 0x00, // NSCOUNT: 0
-      0x00, 0x00, // ARCOUNT: 0
-      // Question
-      0x07, 'e'.charCodeAt(0), 'x'.charCodeAt(0), 'a'.charCodeAt(0), 'm'.charCodeAt(0), 'p'.charCodeAt(0), 'l'.charCodeAt(0), 'e'.charCodeAt(0),
-      0x03, 'c'.charCodeAt(0), 'o'.charCodeAt(0), 'm'.charCodeAt(0),
       0x00,
-      0x00, 0x01, // Type: A (1)
-      0x00, 0x01, // Class: IN (1)
+      0x7b, // ID: 123
+      0x81,
+      0x82, // Flags: QR=1, RCODE=2 (SERVFAIL)
+      0x00,
+      0x01, // QDCOUNT: 1
+      0x00,
+      0x00, // ANCOUNT: 0
+      0x00,
+      0x00, // NSCOUNT: 0
+      0x00,
+      0x00, // ARCOUNT: 0
+      // Question
+      0x07,
+      'e'.charCodeAt(0),
+      'x'.charCodeAt(0),
+      'a'.charCodeAt(0),
+      'm'.charCodeAt(0),
+      'p'.charCodeAt(0),
+      'l'.charCodeAt(0),
+      'e'.charCodeAt(0),
+      0x03,
+      'c'.charCodeAt(0),
+      'o'.charCodeAt(0),
+      'm'.charCodeAt(0),
+      0x00,
+      0x00,
+      0x01, // Type: A (1)
+      0x00,
+      0x01, // Class: IN (1)
     ]);
 
     await kernel.emit('response', {
@@ -609,44 +709,115 @@ describe('record parser SRV sorting', () => {
 
     // Send SRV response
     const srvResponse = Buffer.from([
-      0x00, 0x7b, // ID: 123
-      0x81, 0x80, // Flags: QR=1
-      0x00, 0x01, // QDCOUNT: 1
-      0x00, 0x02, // ANCOUNT: 2 (two SRV records)
-      0x00, 0x00, // NSCOUNT: 0
-      0x00, 0x00, // ARCOUNT: 0
+      0x00,
+      0x7b, // ID: 123
+      0x81,
+      0x80, // Flags: QR=1
+      0x00,
+      0x01, // QDCOUNT: 1
+      0x00,
+      0x02, // ANCOUNT: 2 (two SRV records)
+      0x00,
+      0x00, // NSCOUNT: 0
+      0x00,
+      0x00, // ARCOUNT: 0
       // Question
-      0x03, 115, 105, 112, // sip
-      0x07, 101, 120, 97, 109, 112, 108, 101, // example
-      0x03, 99, 111, 109, // com
+      0x03,
+      115,
+      105,
+      112, // sip
+      0x07,
+      101,
+      120,
+      97,
+      109,
+      112,
+      108,
+      101, // example
+      0x03,
+      99,
+      111,
+      109, // com
       0x00, // Root
-      0x00, 0x21, // Type: SRV (33)
-      0x00, 0x01, // Class: IN (1)
+      0x00,
+      0x21, // Type: SRV (33)
+      0x00,
+      0x01, // Class: IN (1)
       // Answer 1: priority 20
-      0xc0, 0x0c, // Name pointer
-      0x00, 0x21, // Type: SRV (33)
-      0x00, 0x01, // Class: IN (1)
-      0x00, 0x00, 0x00, 0x3c, // TTL: 60
-      0x00, 0x19, // RDLENGTH: 25
-      0x00, 0x14, // Priority: 20
-      0x00, 0x0a, // Weight: 10
-      0x13, 0x88, // Port: 5000
-      0x05, 115, 101, 114, 118, 49, // serv1
-      0x07, 101, 120, 97, 109, 112, 108, 101, // example
-      0x03, 99, 111, 109, // com
+      0xc0,
+      0x0c, // Name pointer
+      0x00,
+      0x21, // Type: SRV (33)
+      0x00,
+      0x01, // Class: IN (1)
+      0x00,
+      0x00,
+      0x00,
+      0x3c, // TTL: 60
+      0x00,
+      0x19, // RDLENGTH: 25
+      0x00,
+      0x14, // Priority: 20
+      0x00,
+      0x0a, // Weight: 10
+      0x13,
+      0x88, // Port: 5000
+      0x05,
+      115,
+      101,
+      114,
+      118,
+      49, // serv1
+      0x07,
+      101,
+      120,
+      97,
+      109,
+      112,
+      108,
+      101, // example
+      0x03,
+      99,
+      111,
+      109, // com
       0x00,
       // Answer 2: priority 10
-      0xc0, 0x0c, // Name pointer
-      0x00, 0x21, // Type: SRV (33)
-      0x00, 0x01, // Class: IN (1)
-      0x00, 0x00, 0x00, 0x3c, // TTL: 60
-      0x00, 0x19, // RDLENGTH: 25
-      0x00, 0x0a, // Priority: 10
-      0x00, 0x05, // Weight: 5
-      0x13, 0xc4, // Port: 5060
-      0x05, 115, 101, 114, 118, 50, // serv2
-      0x07, 101, 120, 97, 109, 112, 108, 101, // example
-      0x03, 99, 111, 109, // com
+      0xc0,
+      0x0c, // Name pointer
+      0x00,
+      0x21, // Type: SRV (33)
+      0x00,
+      0x01, // Class: IN (1)
+      0x00,
+      0x00,
+      0x00,
+      0x3c, // TTL: 60
+      0x00,
+      0x19, // RDLENGTH: 25
+      0x00,
+      0x0a, // Priority: 10
+      0x00,
+      0x05, // Weight: 5
+      0x13,
+      0xc4, // Port: 5060
+      0x05,
+      115,
+      101,
+      114,
+      118,
+      50, // serv2
+      0x07,
+      101,
+      120,
+      97,
+      109,
+      112,
+      108,
+      101, // example
+      0x03,
+      99,
+      111,
+      109, // com
       0x00,
     ]);
 
@@ -660,7 +831,9 @@ describe('record parser SRV sorting', () => {
     expect(Array.isArray(records)).toBe(true);
     // Records should be sorted by priority
     if (records.length > 0 && typeof records[0] === 'object' && records[0] !== null) {
-      expect((records[0] as { priority: number }).priority).toBeLessThanOrEqual((records[records.length - 1] as { priority: number }).priority);
+      expect((records[0] as { priority: number }).priority).toBeLessThanOrEqual(
+        (records[records.length - 1] as { priority: number }).priority
+      );
     }
   });
 
@@ -671,31 +844,77 @@ describe('record parser SRV sorting', () => {
     });
 
     const srvResponse = Buffer.from([
-      0x00, 0x7b, // ID: 123
-      0x81, 0x80, // Flags: QR=1
-      0x00, 0x01, // QDCOUNT: 1
-      0x00, 0x01, // ANCOUNT: 1
-      0x00, 0x00, // NSCOUNT: 0
-      0x00, 0x00, // ARCOUNT: 0
-      // Question
-      0x03, 115, 105, 112, // sip
-      0x07, 101, 120, 97, 109, 112, 108, 101, // example
-      0x03, 99, 111, 109, // com
       0x00,
-      0x00, 0x21, // Type: SRV (33)
-      0x00, 0x01, // Class: IN (1)
+      0x7b, // ID: 123
+      0x81,
+      0x80, // Flags: QR=1
+      0x00,
+      0x01, // QDCOUNT: 1
+      0x00,
+      0x01, // ANCOUNT: 1
+      0x00,
+      0x00, // NSCOUNT: 0
+      0x00,
+      0x00, // ARCOUNT: 0
+      // Question
+      0x03,
+      115,
+      105,
+      112, // sip
+      0x07,
+      101,
+      120,
+      97,
+      109,
+      112,
+      108,
+      101, // example
+      0x03,
+      99,
+      111,
+      109, // com
+      0x00,
+      0x00,
+      0x21, // Type: SRV (33)
+      0x00,
+      0x01, // Class: IN (1)
       // Answer
-      0xc0, 0x0c, // Name pointer
-      0x00, 0x21, // Type: SRV (33)
-      0x00, 0x01, // Class: IN (1)
-      0x00, 0x00, 0x00, 0x3c, // TTL: 60
-      0x00, 0x19, // RDLENGTH: 25
-      0x00, 0x0a, // Priority: 10
-      0x00, 0x05, // Weight: 5
-      0x13, 0xc4, // Port: 5060
-      0x05, 115, 101, 114, 118, 50, // serv2
-      0x07, 101, 120, 97, 109, 112, 108, 101, // example
-      0x03, 99, 111, 109, // com
+      0xc0,
+      0x0c, // Name pointer
+      0x00,
+      0x21, // Type: SRV (33)
+      0x00,
+      0x01, // Class: IN (1)
+      0x00,
+      0x00,
+      0x00,
+      0x3c, // TTL: 60
+      0x00,
+      0x19, // RDLENGTH: 25
+      0x00,
+      0x0a, // Priority: 10
+      0x00,
+      0x05, // Weight: 5
+      0x13,
+      0xc4, // Port: 5060
+      0x05,
+      115,
+      101,
+      114,
+      118,
+      50, // serv2
+      0x07,
+      101,
+      120,
+      97,
+      109,
+      112,
+      108,
+      101, // example
+      0x03,
+      99,
+      111,
+      109, // com
       0x00,
     ]);
 
@@ -714,25 +933,53 @@ describe('record parser SRV sorting', () => {
     });
 
     const aResponse = Buffer.from([
-      0x00, 0x7b, // ID: 123
-      0x81, 0x80, // Flags: QR=1
-      0x00, 0x01, // QDCOUNT: 1
-      0x00, 0x01, // ANCOUNT: 1
-      0x00, 0x00, // NSCOUNT: 0
-      0x00, 0x00, // ARCOUNT: 0
-      // Question
-      0x07, 101, 120, 97, 109, 112, 108, 101, // example
-      0x03, 99, 111, 109, // com
       0x00,
-      0x00, 0x01, // Type: A (1)
-      0x00, 0x01, // Class: IN (1)
+      0x7b, // ID: 123
+      0x81,
+      0x80, // Flags: QR=1
+      0x00,
+      0x01, // QDCOUNT: 1
+      0x00,
+      0x01, // ANCOUNT: 1
+      0x00,
+      0x00, // NSCOUNT: 0
+      0x00,
+      0x00, // ARCOUNT: 0
+      // Question
+      0x07,
+      101,
+      120,
+      97,
+      109,
+      112,
+      108,
+      101, // example
+      0x03,
+      99,
+      111,
+      109, // com
+      0x00,
+      0x00,
+      0x01, // Type: A (1)
+      0x00,
+      0x01, // Class: IN (1)
       // Answer
-      0xc0, 0x0c, // Name pointer
-      0x00, 0x01, // Type: A (1)
-      0x00, 0x01, // Class: IN (1)
-      0x00, 0x00, 0x01, 0x2c, // TTL: 300
-      0x00, 0x04, // RDLENGTH: 4
-      0x5d, 0xb8, 0xd8, 0x22, // RDATA: 93.184.216.34
+      0xc0,
+      0x0c, // Name pointer
+      0x00,
+      0x01, // Type: A (1)
+      0x00,
+      0x01, // Class: IN (1)
+      0x00,
+      0x00,
+      0x01,
+      0x2c, // TTL: 300
+      0x00,
+      0x04, // RDLENGTH: 4
+      0x5d,
+      0xb8,
+      0xd8,
+      0x22, // RDATA: 93.184.216.34
     ]);
 
     await kernel.emit('response', {

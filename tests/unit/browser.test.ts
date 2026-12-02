@@ -25,11 +25,28 @@ vi.mock('node:crypto', () => {
 vi.mock('node:url', () => {
   throw new Error('node:url must not be loaded in the browser build');
 });
-vi.mock('../../src/platform/node/transport.js', () => import('../../src/platform/browser/transport.js'));
+vi.mock(
+  '../../src/platform/node/transport.js',
+  () => import('../../src/platform/browser/transport.js')
+);
 vi.mock('../../src/platform/node/idna.js', () => import('../../src/platform/browser/idna.js'));
 
-import { createResolver, dns, DnsError, DnsErrorCode, encodeQuery, decodeResponse, toPunycode } from '../../src/index.js';
-import { dohQuery, dohQueryGet, dohPlugin, queryBuilderPlugin, buildQueryWithKernel } from '../../src/plugins/index.js';
+import {
+  createResolver,
+  dns,
+  DnsError,
+  DnsErrorCode,
+  encodeQuery,
+  decodeResponse,
+  toPunycode,
+} from '../../src/index.js';
+import {
+  dohQuery,
+  dohQueryGet,
+  dohPlugin,
+  queryBuilderPlugin,
+  buildQueryWithKernel,
+} from '../../src/plugins/index.js';
 import { DnsKernel } from '../../src/kernel.js';
 import { toASCII } from '../../src/platform/browser/idna.js';
 import { randomQueryId } from '../../src/platform/browser/transport.js';
@@ -48,7 +65,14 @@ const answers: Handler = (q) => {
     case T.TXT:
       return { answers: [{ type: T.TXT, rdata: rd.txt('v=spf1 ', 'müller -all') }] };
     case T.SOA:
-      return { answers: [{ type: T.SOA, rdata: rd.soa('ns1.example.com', 'hostmaster.example.com', 1, 2, 3, 4, 5) }] };
+      return {
+        answers: [
+          {
+            type: T.SOA,
+            rdata: rd.soa('ns1.example.com', 'hostmaster.example.com', 1, 2, 3, 4, 5),
+          },
+        ],
+      };
     case T.SRV:
       return { answers: [{ type: T.SRV, rdata: rd.srv(10, 5, 5060, 'sip.example.com') }] };
     case T.CAA:
@@ -84,7 +108,9 @@ describe('browser build: DNS-over-HTTPS without Buffer', () => {
     expect((globalThis as { Buffer?: unknown }).Buffer).toBeUndefined();
     const query = encodeQuery(0x1234, 'example.com', 'A');
     expect(query.constructor).toBe(Uint8Array);
-    expect(decodeResponse(Uint8Array.from([0x12, 0x34, 0x81, 0x80, 0, 0, 0, 0, 0, 0, 0, 0]) as Buffer).id).toBe(0x1234);
+    expect(
+      decodeResponse(Uint8Array.from([0x12, 0x34, 0x81, 0x80, 0, 0, 0, 0, 0, 0, 0, 0]) as Buffer).id
+    ).toBe(0x1234);
   });
 
   it('resolves every record type over DoH and defaults to DoH', async () => {
@@ -94,13 +120,27 @@ describe('browser build: DNS-over-HTTPS without Buffer', () => {
     const a = await r.resolve('example.com', 'A');
     expect(a).toMatchObject({ records: ['192.0.2.1'], ttl: 120, resolver: doh.url, cached: false });
     expect((await r.resolve('example.com', 'AAAA')).records).toEqual(['2001:db8::1']);
-    expect((await r.resolve('example.com', 'MX')).records).toEqual([{ priority: 10, exchange: 'mail.example.com' }]);
+    expect((await r.resolve('example.com', 'MX')).records).toEqual([
+      { priority: 10, exchange: 'mail.example.com' },
+    ]);
     expect((await r.resolve('example.com', 'TXT')).records).toEqual(['v=spf1 müller -all']);
-    expect((await r.resolve('example.com', 'SOA')).records[0]).toMatchObject({ nsname: 'ns1.example.com', serial: 1, minttl: 5 });
-    expect((await r.resolve('_sip._tcp.example.com', 'SRV')).records).toEqual([{ priority: 10, weight: 5, port: 5060, target: 'sip.example.com' }]);
-    expect((await r.resolve('example.com', 'CAA')).records).toEqual([{ critical: true, tag: 'issue', value: 'ca.example' }]);
+    expect((await r.resolve('example.com', 'SOA')).records[0]).toMatchObject({
+      nsname: 'ns1.example.com',
+      serial: 1,
+      minttl: 5,
+    });
+    expect((await r.resolve('_sip._tcp.example.com', 'SRV')).records).toEqual([
+      { priority: 10, weight: 5, port: 5060, target: 'sip.example.com' },
+    ]);
+    expect((await r.resolve('example.com', 'CAA')).records).toEqual([
+      { critical: true, tag: 'issue', value: 'ca.example' },
+    ]);
     expect(await r.reverse('192.0.2.1')).toBe('1.2.0.192.in-addr.arpa');
-    expect(doh.requests.every((req) => req.method === 'POST' && req.contentType === 'application/dns-message')).toBe(true);
+    expect(
+      doh.requests.every(
+        (req) => req.method === 'POST' && req.contentType === 'application/dns-message'
+      )
+    ).toBe(true);
 
     const nx = await r.resolve('example.com', 'NS').catch((e: unknown) => e);
     expect(nx).toBeInstanceOf(DnsError);
@@ -120,11 +160,15 @@ describe('browser build: DNS-over-HTTPS without Buffer', () => {
 
   it('supports abort, maxConcurrent and healthCheck over DoH', async () => {
     const r = createResolver({ server: doh.url, retries: 0, maxConcurrent: 1 });
-    const aborted = await r.resolve('example.com', 'A', { signal: AbortSignal.abort() }).catch((e: unknown) => e);
+    const aborted = await r
+      .resolve('example.com', 'A', { signal: AbortSignal.abort() })
+      .catch((e: unknown) => e);
     expect((aborted as DnsError).code).toBe(DnsErrorCode.ABORTED);
     const results = await Promise.all([r.resolve('a.example', 'A'), r.resolve('b.example', 'A')]);
     expect(results.map((x) => x.records[0])).toEqual(['192.0.2.1', '192.0.2.1']);
-    expect(await r.healthCheck()).toEqual([{ server: doh.url, healthy: true, latency: expect.any(Number) }]);
+    expect(await r.healthCheck()).toEqual([
+      { server: doh.url, healthy: true, latency: expect.any(Number) },
+    ]);
     await r.destroy();
   });
 
@@ -139,7 +183,12 @@ describe('browser build: DNS-over-HTTPS without Buffer', () => {
     const urls: string[] = [];
     vi.stubGlobal('fetch', async (url: string) => {
       urls.push(url);
-      return { ok: true, status: 200, statusText: 'OK', arrayBuffer: async () => Uint8Array.from([1, 2]).buffer };
+      return {
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        arrayBuffer: async () => Uint8Array.from([1, 2]).buffer,
+      };
     });
     const get = await dohQueryGet(kernel, Uint8Array.from([0xfb, 0xff, 0x00]) as Buffer);
     expect(get.constructor).toBe(Uint8Array);
@@ -172,7 +221,9 @@ describe('browser build: UDP and TCP', () => {
       const err = (await r.resolve('example.com', 'A').catch((e: unknown) => e)) as DnsError;
       expect(err).toBeInstanceOf(DnsError);
       expect(err.code).toBe(DnsErrorCode.NOT_SUPPORTED);
-      expect(err.message).toContain(`${type.toUpperCase()} transport is not available in this environment`);
+      expect(err.message).toContain(
+        `${type.toUpperCase()} transport is not available in this environment`
+      );
       expect(err.message).toContain("type: 'doh'");
       const [health] = await r.healthCheck();
       expect(health!.error!.code).toBe(DnsErrorCode.NOT_SUPPORTED);
@@ -182,7 +233,9 @@ describe('browser build: UDP and TCP', () => {
 
   it('keeps the default instance importable', async () => {
     expect(typeof dns.resolve).toBe('function');
-    const err = (await dns.resolve('example.com', 'A', { signal: AbortSignal.abort() }).catch((e: unknown) => e)) as DnsError;
+    const err = (await dns
+      .resolve('example.com', 'A', { signal: AbortSignal.abort() })
+      .catch((e: unknown) => e)) as DnsError;
     expect(err.code).toBe(DnsErrorCode.ABORTED);
   });
 });

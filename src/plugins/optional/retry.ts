@@ -196,7 +196,7 @@ export function setRetryDelay(kernel: PluginKernel, delay: number): void {
  */
 export function setBackoffStrategy(
   kernel: PluginKernel,
-  backoff: 'exponential' | 'linear' | 'constant',
+  backoff: 'exponential' | 'linear' | 'constant'
 ): void {
   kernel.setState('backoff', backoff);
 }
@@ -215,10 +215,7 @@ export function setBackoffStrategy(
  * });
  * ```
  */
-export async function withRetry<T>(
-  kernel: PluginKernel,
-  fn: () => Promise<T>,
-): Promise<T> {
+export async function withRetry<T>(kernel: PluginKernel, fn: () => Promise<T>): Promise<T> {
   const maxRetries = kernel.getState('maxRetries') as number;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {

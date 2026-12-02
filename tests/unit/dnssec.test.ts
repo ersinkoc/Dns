@@ -5,7 +5,15 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { DnsKernel } from '../../src/kernel.js';
 import type { KernelEvent } from '../../src/types.js';
-import { dnssecPlugin, addTrustAnchor, removeTrustAnchor, getTrustAnchors, isDnssecRequired, setDnssecEnabled, validateDnssec } from '../../src/plugins/optional/dnssec.js';
+import {
+  dnssecPlugin,
+  addTrustAnchor,
+  removeTrustAnchor,
+  getTrustAnchors,
+  isDnssecRequired,
+  setDnssecEnabled,
+  validateDnssec,
+} from '../../src/plugins/optional/dnssec.js';
 
 describe('DNSSEC Plugin', () => {
   let kernel: DnsKernel;
@@ -157,7 +165,7 @@ describe('DNSSEC Enable/Disable', () => {
 describe('DNSSEC Plugin Options', () => {
   it('should initialize with enabled option', () => {
     const kernel = new DnsKernel({
-      dnssec: { enabled: true }
+      dnssec: { enabled: true },
     });
     kernel.use(dnssecPlugin);
 
@@ -166,7 +174,7 @@ describe('DNSSEC Plugin Options', () => {
 
   it('should initialize with requireValid option', () => {
     const kernel = new DnsKernel({
-      dnssec: { enabled: true, requireValid: true }
+      dnssec: { enabled: true, requireValid: true },
     });
     kernel.use(dnssecPlugin);
 
@@ -177,8 +185,8 @@ describe('DNSSEC Plugin Options', () => {
     const kernel = new DnsKernel({
       dnssec: {
         enabled: true,
-        trustAnchors: ['anchor-1', 'anchor-2']
-      }
+        trustAnchors: ['anchor-1', 'anchor-2'],
+      },
     });
     kernel.use(dnssecPlugin);
 
@@ -192,8 +200,8 @@ describe('DNSSEC Plugin Options', () => {
       dnssec: {
         enabled: true,
         requireValid: true,
-        trustAnchors: ['root-anchor']
-      }
+        trustAnchors: ['root-anchor'],
+      },
     });
     kernel.use(dnssecPlugin);
 

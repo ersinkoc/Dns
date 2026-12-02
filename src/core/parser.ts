@@ -6,7 +6,14 @@
  * @module
  */
 
-import type { RecordType, RecordTypeMap, MxRecord, SrvRecord, SoaRecord, CaaRecord } from '../types.js';
+import type {
+  RecordType,
+  RecordTypeMap,
+  MxRecord,
+  SrvRecord,
+  SoaRecord,
+  CaaRecord,
+} from '../types.js';
 import { DnsError } from '../errors.js';
 import { DnsErrorCode } from '../types.js';
 import { decodeName, getRecordTypeName, type decodeResponse } from './wire.js';
@@ -256,7 +263,7 @@ export function parseRecord(
     ttl: number;
     rdlength: number;
     rdata: Buffer;
-  },
+  }
 ): RecordTypeMap[RecordType] {
   const typeName = getRecordTypeName(record.type) as RecordType;
 
@@ -284,11 +291,9 @@ export function parseRecord(
     case 257: // CAA
       return parseCAARecord(record.rdata);
     default:
-      throw new DnsError(
-        DnsErrorCode.UNKNOWN,
-        `Unsupported record type: ${typeName}`,
-        { recordType: typeName },
-      );
+      throw new DnsError(DnsErrorCode.UNKNOWN, `Unsupported record type: ${typeName}`, {
+        recordType: typeName,
+      });
   }
 }
 
@@ -310,7 +315,7 @@ export function parseRecord(
 export function parseRecords<T extends RecordType>(
   buffer: Buffer,
   response: ReturnType<typeof decodeResponse>,
-  type: T,
+  type: T
 ): RecordTypeMap[T][] {
   const typeValue = {
     A: 1,
@@ -348,9 +353,7 @@ export function parseRecords<T extends RecordType>(
  * // 300
  * ```
  */
-export function getMinTtl(
-  response: ReturnType<typeof decodeResponse>,
-): number {
+export function getMinTtl(response: ReturnType<typeof decodeResponse>): number {
   let minTtl = Number.MAX_SAFE_INTEGER;
 
   for (const answer of response.answers) {
@@ -375,9 +378,7 @@ export function getMinTtl(
  * }
  * ```
  */
-export function isNXDOMAIN(
-  response: ReturnType<typeof decodeResponse>,
-): boolean {
+export function isNXDOMAIN(response: ReturnType<typeof decodeResponse>): boolean {
   // RCODE is in the lower 4 bits of byte 3 (flags)
   const rcode = response.flags & 0x0f;
   return rcode === 3; // 3 = NXDOMAIN
@@ -396,9 +397,7 @@ export function isNXDOMAIN(
  * }
  * ```
  */
-export function isSERVFAIL(
-  response: ReturnType<typeof decodeResponse>,
-): boolean {
+export function isSERVFAIL(response: ReturnType<typeof decodeResponse>): boolean {
   const rcode = response.flags & 0x0f;
   return rcode === 2; // 2 = SERVFAIL
 }

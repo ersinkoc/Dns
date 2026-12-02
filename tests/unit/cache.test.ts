@@ -4,7 +4,15 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { DnsKernel } from '../../src/kernel.js';
-import { cachePlugin, cacheGet, cacheSet, cacheDelete, cacheClear, cacheGetStats, cacheClean } from '../../src/plugins/optional/cache.js';
+import {
+  cachePlugin,
+  cacheGet,
+  cacheSet,
+  cacheDelete,
+  cacheClear,
+  cacheGetStats,
+  cacheClean,
+} from '../../src/plugins/optional/cache.js';
 
 describe('Cache Plugin', () => {
   it('should install cache plugin', () => {
@@ -91,7 +99,7 @@ describe('Cache Get/Set Operations', () => {
     cacheSet(kernel, 'example.com:A', records, 0);
 
     // Wait for expiration
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
 
     const result = cacheGet(kernel, 'example.com:A');
     expect(result).toBeUndefined();
@@ -234,7 +242,11 @@ describe('Cache Statistics', () => {
     expect(cacheGet(kernel, 'missing.com:A')).toBeUndefined();
     expect(cacheGetStats(kernel)).toEqual({ hits: 2, misses: 1, evictions: 0, size: 3 });
     // A hit marks the entry as most recently used; an expired entry is a miss and is dropped
-    expect(kernel.getState('accessOrder')).toEqual(['stale.com:A', 'google.com:A', 'example.com:A']);
+    expect(kernel.getState('accessOrder')).toEqual([
+      'stale.com:A',
+      'google.com:A',
+      'example.com:A',
+    ]);
     const now = Date.now();
     const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 3_601_000);
     expect(cacheGet(kernel, 'stale.com:A')).toBeUndefined();
@@ -245,7 +257,10 @@ describe('Cache Statistics', () => {
 
   it('cacheGet works on a cache map without stats or access order', () => {
     const bare = new DnsKernel({});
-    bare.setState('cache', new Map([['a:A', { value: [1], createdAt: 0, expiresAt: Number.MAX_SAFE_INTEGER }]]));
+    bare.setState(
+      'cache',
+      new Map([['a:A', { value: [1], createdAt: 0, expiresAt: Number.MAX_SAFE_INTEGER }]])
+    );
     expect(cacheGet(bare, 'a:A')).toEqual([1]);
     expect(cacheGet(bare, 'b:A')).toBeUndefined();
   });
@@ -278,7 +293,7 @@ describe('Cache Clean Operations', () => {
     cacheSet(kernel, 'google.com:A', records, 3600);
 
     // Wait for expiration
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
 
     const cleaned = cacheClean(kernel);
 
@@ -309,7 +324,7 @@ describe('Cache Clean Operations', () => {
     cacheSet(kernel, 'google.com:A', records, 3600);
 
     // Wait for expiration
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
 
     cacheClean(kernel);
 
@@ -687,7 +702,10 @@ describe('Cache expired entry on query', () => {
     kernel.use(cachePlugin);
 
     // Manually insert an expired entry into the cache
-    const cache = kernel.getState('cache') as Map<string, { records: unknown[]; expiresAt: number }>;
+    const cache = kernel.getState('cache') as Map<
+      string,
+      { records: unknown[]; expiresAt: number }
+    >;
     cache.set('expired.com:A', {
       records: [{ type: 'A', data: '1.2.3.4' }],
       expiresAt: Date.now() - 1000, // Already expired
@@ -792,8 +810,15 @@ describe('Cache entries missing from the access order', () => {
   it('should serve a hit for an entry that is not in the access order', async () => {
     const kernel = new DnsKernel({ cache: true });
     kernel.use(cachePlugin);
-    const cache = kernel.getState('cache') as Map<string, { value: unknown[]; createdAt: number; expiresAt: number }>;
-    cache.set('stray.com:A', { value: records, createdAt: Date.now(), expiresAt: Date.now() + 60_000 });
+    const cache = kernel.getState('cache') as Map<
+      string,
+      { value: unknown[]; createdAt: number; expiresAt: number }
+    >;
+    cache.set('stray.com:A', {
+      value: records,
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 60_000,
+    });
 
     const hit = vi.fn();
     kernel.on('cache-hit', hit);
@@ -807,8 +832,15 @@ describe('Cache entries missing from the access order', () => {
   it('should clean an expired entry that is not in the access order', () => {
     const kernel = new DnsKernel({ cache: true });
     kernel.use(cachePlugin);
-    const cache = kernel.getState('cache') as Map<string, { value: unknown[]; createdAt: number; expiresAt: number }>;
-    cache.set('old.com:A', { value: records, createdAt: Date.now() - 2000, expiresAt: Date.now() - 1000 });
+    const cache = kernel.getState('cache') as Map<
+      string,
+      { value: unknown[]; createdAt: number; expiresAt: number }
+    >;
+    cache.set('old.com:A', {
+      value: records,
+      createdAt: Date.now() - 2000,
+      expiresAt: Date.now() - 1000,
+    });
     cacheSet(kernel, 'kept.com:A', records, 3600);
 
     expect(cacheClean(kernel)).toBe(1);
@@ -819,10 +851,21 @@ describe('Cache entries missing from the access order', () => {
   it('should not count an eviction when a full cache has an empty access order', async () => {
     const kernel = new DnsKernel({ cache: { enabled: true, maxSize: 1 } });
     kernel.use(cachePlugin);
-    const cache = kernel.getState('cache') as Map<string, { value: unknown[]; createdAt: number; expiresAt: number }>;
-    cache.set('stray.com:A', { value: records, createdAt: Date.now(), expiresAt: Date.now() + 60_000 });
+    const cache = kernel.getState('cache') as Map<
+      string,
+      { value: unknown[]; createdAt: number; expiresAt: number }
+    >;
+    cache.set('stray.com:A', {
+      value: records,
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 60_000,
+    });
 
-    await kernel.emit('parsed-response', { query: { name: 'new.com', type: 'A' }, records, ttl: 3600 });
+    await kernel.emit('parsed-response', {
+      query: { name: 'new.com', type: 'A' },
+      records,
+      ttl: 3600,
+    });
 
     expect(cacheGetStats(kernel).evictions).toBe(0);
     expect(cache.has('new.com:A')).toBe(true);

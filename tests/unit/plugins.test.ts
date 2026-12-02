@@ -4,7 +4,14 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { DnsKernel, createKernel } from '../../src/kernel.js';
-import { queryBuilderPlugin, buildQueryWithKernel, clearPendingQueries, resetQueryCounter, getPendingQuery, removePendingQuery } from '../../src/plugins/core/query-builder.js';
+import {
+  queryBuilderPlugin,
+  buildQueryWithKernel,
+  clearPendingQueries,
+  resetQueryCounter,
+  getPendingQuery,
+  removePendingQuery,
+} from '../../src/plugins/core/query-builder.js';
 import {
   resolverChainPlugin,
   getNextResolver,
@@ -13,10 +20,20 @@ import {
   getResolvers,
   resetFailedResolvers,
 } from '../../src/plugins/core/resolver-chain.js';
-import { recordParserPlugin, getParsedResponse, setParsedResponse, clearParsedResponses } from '../../src/plugins/core/record-parser.js';
+import {
+  recordParserPlugin,
+  getParsedResponse,
+  setParsedResponse,
+  clearParsedResponses,
+} from '../../src/plugins/core/record-parser.js';
 import { cachePlugin, cacheGet, cacheSet, cacheClear } from '../../src/plugins/optional/cache.js';
 import { retryPlugin, calculateDelay, sleep } from '../../src/plugins/optional/retry.js';
-import { metricsPlugin, recordMetric, getMetrics, getMetricStats } from '../../src/plugins/optional/metrics.js';
+import {
+  metricsPlugin,
+  recordMetric,
+  getMetrics,
+  getMetricStats,
+} from '../../src/plugins/optional/metrics.js';
 import { loggerPlugin, log, getLogs, clearLogs } from '../../src/plugins/optional/logger.js';
 
 describe('plugins', () => {

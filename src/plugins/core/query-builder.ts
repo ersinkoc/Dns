@@ -78,7 +78,7 @@ export function buildQueryWithKernel(
     noCache?: boolean;
     dnssec?: boolean;
     sortSrv?: boolean;
-  },
+  }
 ): [number, Buffer] {
   const state = kernel.context.customState as QueryBuilderState;
   const pendingQueries = state.pendingQueries;
@@ -115,10 +115,7 @@ export function buildQueryWithKernel(
  * const query = getPendingQuery(kernel, 1234);
  * ```
  */
-export function getPendingQuery(
-  kernel: PluginKernel,
-  queryId: number,
-): DnsQuery | undefined {
+export function getPendingQuery(kernel: PluginKernel, queryId: number): DnsQuery | undefined {
   const state = kernel.context.customState as QueryBuilderState;
   const pendingQueries = state.pendingQueries;
   return pendingQueries.get(queryId);
@@ -136,10 +133,7 @@ export function getPendingQuery(
  * removePendingQuery(kernel, 1234);
  * ```
  */
-export function removePendingQuery(
-  kernel: PluginKernel,
-  queryId: number,
-): boolean {
+export function removePendingQuery(kernel: PluginKernel, queryId: number): boolean {
   const state = kernel.context.customState as QueryBuilderState;
   const pendingQueries = state.pendingQueries;
   return pendingQueries.delete(queryId);

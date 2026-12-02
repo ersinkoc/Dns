@@ -13,7 +13,10 @@ const browserPlatform: Plugin = {
   setup(build) {
     build.onResolve({ filter: /\/platform\/node\/[a-z]+\.js$/ }, (args) => ({
       path: fileURLToPath(
-        new URL(args.path.replace('/platform/node/', '/platform/browser/').replace(/\.js$/, '.ts'), pathToFileURL(args.importer)),
+        new URL(
+          args.path.replace('/platform/node/', '/platform/browser/').replace(/\.js$/, '.ts'),
+          pathToFileURL(args.importer)
+        )
       ),
     }));
   },

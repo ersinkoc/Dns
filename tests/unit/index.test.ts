@@ -86,7 +86,7 @@ describe('dns.createResolver', () => {
 
   it('should create resolver with cache enabled', () => {
     const resolver = dns.createResolver({
-      cache: { enabled: true }
+      cache: { enabled: true },
     });
     expect(resolver).toBeInstanceOf(DnsResolver);
   });
@@ -213,6 +213,8 @@ describe('dns edge cases', () => {
   });
 
   it('should reject an invalid record type', async () => {
-    await expect(dns.resolve('example.com', 'INVALID' as never)).rejects.toMatchObject({ code: 'INVALID_QUERY' });
+    await expect(dns.resolve('example.com', 'INVALID' as never)).rejects.toMatchObject({
+      code: 'INVALID_QUERY',
+    });
   });
 });

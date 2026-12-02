@@ -256,7 +256,11 @@ describe('DnsResolver', () => {
       const r = new DnsResolver({ servers: [await deadServer()], timeout: 50, retries: 0 });
       await expect(r.resolve('example.com', 'A')).rejects.toThrow(DnsError);
       await expect(r.resolve('EXAMPLE.COM', 'A', { noCache: true })).rejects.toThrow(DnsError);
-      expect(r.getStats()).toMatchObject({ totalQueries: 2, successfulQueries: 0, failedQueries: 2 });
+      expect(r.getStats()).toMatchObject({
+        totalQueries: 2,
+        successfulQueries: 0,
+        failedQueries: 2,
+      });
       expect(r.getCacheStats()).toMatchObject({ hits: 0, misses: 2 });
       await r.destroy();
     });
@@ -278,7 +282,12 @@ describe('DnsResolver', () => {
     it('should clear all cache entries', () => {
       const state = resolver.kernel.context.customState;
       const cache = state.cache as Map<string, unknown>;
-      cache.set('test:A', { records: [], ttl: 300, createdAt: Date.now(), expiresAt: Date.now() + 300000 });
+      cache.set('test:A', {
+        records: [],
+        ttl: 300,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 300000,
+      });
 
       expect(cache.size).toBe(1);
 
@@ -290,8 +299,18 @@ describe('DnsResolver', () => {
     it('should clear specific domain and type', () => {
       const state = resolver.kernel.context.customState;
       const cache = state.cache as Map<string, unknown>;
-      cache.set('example.com:A', { records: [], ttl: 300, createdAt: Date.now(), expiresAt: Date.now() + 300000 });
-      cache.set('example.com:AAAA', { records: [], ttl: 300, createdAt: Date.now(), expiresAt: Date.now() + 300000 });
+      cache.set('example.com:A', {
+        records: [],
+        ttl: 300,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 300000,
+      });
+      cache.set('example.com:AAAA', {
+        records: [],
+        ttl: 300,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 300000,
+      });
 
       expect(cache.size).toBe(2);
 
@@ -309,7 +328,12 @@ describe('DnsResolver', () => {
     it('should handle clearing with domain only', () => {
       const state = resolver.kernel.context.customState;
       const cache = state.cache as Map<string, unknown>;
-      cache.set('example.com:A', { records: [], ttl: 300, createdAt: Date.now(), expiresAt: Date.now() + 300000 });
+      cache.set('example.com:A', {
+        records: [],
+        ttl: 300,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 300000,
+      });
 
       resolver.clearCache('example.com');
 
@@ -319,7 +343,12 @@ describe('DnsResolver', () => {
     it('should normalize domain before clearing', () => {
       const state = resolver.kernel.context.customState;
       const cache = state.cache as Map<string, unknown>;
-      cache.set('example.com:A', { records: [], ttl: 300, createdAt: Date.now(), expiresAt: Date.now() + 300000 });
+      cache.set('example.com:A', {
+        records: [],
+        ttl: 300,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 300000,
+      });
 
       resolver.clearCache('EXAMPLE.COM', 'A');
 
@@ -354,8 +383,18 @@ describe('DnsResolver', () => {
     it('should reflect cache size', () => {
       const state = resolver.kernel.context.customState;
       const cache = state.cache as Map<string, unknown>;
-      cache.set('key1:A', { records: [], ttl: 300, createdAt: Date.now(), expiresAt: Date.now() + 300000 });
-      cache.set('key2:A', { records: [], ttl: 300, createdAt: Date.now(), expiresAt: Date.now() + 300000 });
+      cache.set('key1:A', {
+        records: [],
+        ttl: 300,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 300000,
+      });
+      cache.set('key2:A', {
+        records: [],
+        ttl: 300,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 300000,
+      });
 
       const stats = resolver.getCacheStats();
       expect(stats.size).toBe(2);
@@ -566,7 +605,9 @@ describe('Resolver edge cases', () => {
   it('should reject names longer than 253 characters', async () => {
     const resolver = new DnsResolver();
     const longDomain = `${'a'.repeat(60)}.`.repeat(5) + 'com';
-    await expect(resolver.resolve(longDomain, 'A')).rejects.toMatchObject({ code: 'INVALID_QUERY' });
+    await expect(resolver.resolve(longDomain, 'A')).rejects.toMatchObject({
+      code: 'INVALID_QUERY',
+    });
   });
 
   it('should handle rapid cache clears', () => {
@@ -601,7 +642,12 @@ describe('Resolver with cache enabled', () => {
   });
 
   it('should respect noCache option', async () => {
-    const resolver = new DnsResolver({ cache: { enabled: true }, servers: [await deadServer()], timeout: 50, retries: 0 });
+    const resolver = new DnsResolver({
+      cache: { enabled: true },
+      servers: [await deadServer()],
+      timeout: 50,
+      retries: 0,
+    });
     const state = resolver.kernel.context.customState;
     const cache = state.cache as Map<string, unknown>;
 
@@ -614,7 +660,9 @@ describe('Resolver with cache enabled', () => {
     });
 
     // Bypasses the cached entry and goes to the (unreachable) server
-    await expect(resolver.resolve('example.com', 'A', { noCache: true })).rejects.toMatchObject({ code: 'TIMEOUT' });
+    await expect(resolver.resolve('example.com', 'A', { noCache: true })).rejects.toMatchObject({
+      code: 'TIMEOUT',
+    });
 
     const stats = resolver.getStats();
     expect(stats.totalQueries).toBe(1);
@@ -657,10 +705,13 @@ describe('Resolver state persistence', () => {
 describe('Resolver _cacheResult method', () => {
   it('should call _cacheResult and trigger eviction when cache exceeds max size', () => {
     const resolver = new DnsResolver({
-      cache: { enabled: true, maxSize: 2 }
+      cache: { enabled: true, maxSize: 2 },
     });
     const state = resolver.kernel.context.customState;
-    const cache = state.cache as Map<string, { records: unknown[]; ttl: number; createdAt: number; expiresAt: number }>;
+    const cache = state.cache as Map<
+      string,
+      { records: unknown[]; ttl: number; createdAt: number; expiresAt: number }
+    >;
 
     // Pre-fill cache
     const now = Date.now();
@@ -692,10 +743,13 @@ describe('Resolver _cacheResult method', () => {
 
   it('should evict entry with lowest createdAt when cache full', () => {
     const resolver = new DnsResolver({
-      cache: { enabled: true, maxSize: 2 }
+      cache: { enabled: true, maxSize: 2 },
     });
     const state = resolver.kernel.context.customState;
-    const cache = state.cache as Map<string, { records: unknown[]; ttl: number; createdAt: number; expiresAt: number }>;
+    const cache = state.cache as Map<
+      string,
+      { records: unknown[]; ttl: number; createdAt: number; expiresAt: number }
+    >;
 
     // Pre-fill cache with entries of different ages
     const now = Date.now();
@@ -727,10 +781,13 @@ describe('Resolver _cacheResult method', () => {
 
   it('should handle eviction when all entries have same createdAt', () => {
     const resolver = new DnsResolver({
-      cache: { enabled: true, maxSize: 2 }
+      cache: { enabled: true, maxSize: 2 },
     });
     const state = resolver.kernel.context.customState;
-    const cache = state.cache as Map<string, { records: unknown[]; ttl: number; createdAt: number; expiresAt: number }>;
+    const cache = state.cache as Map<
+      string,
+      { records: unknown[]; ttl: number; createdAt: number; expiresAt: number }
+    >;
 
     const now = Date.now();
     cache.set('a.com:A', {
@@ -756,10 +813,13 @@ describe('Resolver _cacheResult method', () => {
 
   it('should use default maxSize of 1000 when cache is boolean true', () => {
     const resolver = new DnsResolver({
-      cache: true
+      cache: true,
     });
     const state = resolver.kernel.context.customState;
-    const cache = state.cache as Map<string, { records: unknown[]; ttl: number; createdAt: number; expiresAt: number }>;
+    const cache = state.cache as Map<
+      string,
+      { records: unknown[]; ttl: number; createdAt: number; expiresAt: number }
+    >;
 
     // Call _cacheResult which checks maxSize
     const cacheResultMethod = (resolver as any)._cacheResult.bind(resolver);
@@ -782,7 +842,10 @@ describe('Resolver _checkCache method', () => {
   it('should delete and return undefined for expired entry', () => {
     const resolver = new DnsResolver({ cache: { enabled: true } });
     const state = resolver.kernel.context.customState;
-    const cache = state.cache as Map<string, { records: unknown[]; ttl: number; createdAt: number; expiresAt: number }>;
+    const cache = state.cache as Map<
+      string,
+      { records: unknown[]; ttl: number; createdAt: number; expiresAt: number }
+    >;
 
     const now = Date.now();
     cache.set('expired:A', {
@@ -802,7 +865,10 @@ describe('Resolver _checkCache method', () => {
   it('should return valid cache entry', () => {
     const resolver = new DnsResolver({ cache: { enabled: true } });
     const state = resolver.kernel.context.customState;
-    const cache = state.cache as Map<string, { records: unknown[]; ttl: number; createdAt: number; expiresAt: number }>;
+    const cache = state.cache as Map<
+      string,
+      { records: unknown[]; ttl: number; createdAt: number; expiresAt: number }
+    >;
 
     const now = Date.now();
     const entry = {
@@ -823,7 +889,7 @@ describe('Resolver _checkCache method', () => {
 describe('Resolver cache eviction', () => {
   it('should evict oldest entry when cache exceeds max size', () => {
     const resolver = new DnsResolver({
-      cache: { enabled: true, maxSize: 3 }
+      cache: { enabled: true, maxSize: 3 },
     });
     const state = resolver.kernel.context.customState;
     const cache = state.cache as Map<string, unknown>;
@@ -870,7 +936,7 @@ describe('Resolver cache eviction', () => {
 
   it('should handle cache eviction with multiple entries', async () => {
     const resolver = new DnsResolver({
-      cache: { enabled: true, maxSize: 2 }
+      cache: { enabled: true, maxSize: 2 },
     });
 
     const state = resolver.kernel.context.customState;
@@ -905,7 +971,7 @@ describe('Resolver cache eviction', () => {
 
   it('should handle cache eviction when maxSize is default', () => {
     const resolver = new DnsResolver({
-      cache: { enabled: true } // maxSize defaults to 1000
+      cache: { enabled: true }, // maxSize defaults to 1000
     });
 
     const state = resolver.kernel.context.customState;
@@ -927,7 +993,7 @@ describe('Resolver cache eviction', () => {
 
   it('should handle cache eviction with all entries having same timestamp', () => {
     const resolver = new DnsResolver({
-      cache: { enabled: true, maxSize: 2 }
+      cache: { enabled: true, maxSize: 2 },
     });
 
     const state = resolver.kernel.context.customState;
@@ -960,7 +1026,7 @@ describe('Resolver cache eviction', () => {
 
   it('should handle cache with boolean cache option (default maxSize)', () => {
     const resolver = new DnsResolver({
-      cache: true // defaults to maxSize of 1000
+      cache: true, // defaults to maxSize of 1000
     });
 
     const state = resolver.kernel.context.customState;

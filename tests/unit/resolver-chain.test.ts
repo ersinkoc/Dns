@@ -244,7 +244,7 @@ describe('addResolver', () => {
     addResolver(kernel, '8.8.8.8');
     const servers = getResolvers(kernel);
     // Should only appear once
-    expect(servers.filter(s => s === '8.8.8.8')).toHaveLength(1);
+    expect(servers.filter((s) => s === '8.8.8.8')).toHaveLength(1);
   });
 
   it('should throw on invalid server', () => {

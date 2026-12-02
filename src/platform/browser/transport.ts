@@ -28,17 +28,25 @@ function unsupported(transport: string, ctx: QueryContext): Promise<never> {
     new DnsError(
       DnsErrorCode.NOT_SUPPORTED,
       `${transport} transport is not available in this environment (browsers can only use type: 'doh'): ${ctx.domain} ${ctx.type}`,
-      { domain: ctx.domain, recordType: ctx.type },
-    ),
+      { domain: ctx.domain, recordType: ctx.type }
+    )
   );
 }
 
 /** UDP is not available in browsers. @internal */
-export function udpExchange(_addr: ServerAddress, _query: Buffer, ctx: QueryContext): Promise<Buffer> {
+export function udpExchange(
+  _addr: ServerAddress,
+  _query: Buffer,
+  ctx: QueryContext
+): Promise<Buffer> {
   return unsupported('UDP', ctx);
 }
 
 /** TCP is not available in browsers. @internal */
-export function tcpExchange(_addr: ServerAddress, _query: Buffer, ctx: QueryContext): Promise<Buffer> {
+export function tcpExchange(
+  _addr: ServerAddress,
+  _query: Buffer,
+  ctx: QueryContext
+): Promise<Buffer> {
   return unsupported('TCP', ctx);
 }

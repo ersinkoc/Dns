@@ -263,7 +263,9 @@ describe('isReverseZone', () => {
   });
 
   it('should return true for IPv6 reverse zones', () => {
-    expect(isReverseZone('1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.e.f.ip6.arpa')).toBe(true);
+    expect(
+      isReverseZone('1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.e.f.ip6.arpa')
+    ).toBe(true);
   });
 
   it('should return false for regular domains', () => {
@@ -279,7 +281,9 @@ describe('reverseToIP', () => {
   });
 
   it('should convert IPv6 reverse zone to IP', () => {
-    const result = reverseToIP('0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.e.f.ip6.arpa');
+    const result = reverseToIP(
+      '0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.e.f.ip6.arpa'
+    );
     expect(result).toContain(':');
     expect(result).toMatch(/^fe80:/);
   });

@@ -456,10 +456,10 @@ describe('query builder edge cases', () => {
 
   it('should build multiple queries with different types', () => {
     const types = ['A', 'AAAA', 'MX', 'TXT'] as const;
-    const queries = types.map(type => buildQuery('example.com', type));
+    const queries = types.map((type) => buildQuery('example.com', type));
 
     expect(queries).toHaveLength(4);
-    queries.forEach(query => {
+    queries.forEach((query) => {
       expect(query).toBeInstanceOf(Buffer);
     });
   });

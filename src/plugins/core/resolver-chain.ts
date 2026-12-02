@@ -96,9 +96,7 @@ export const resolverChainPlugin: DnsPlugin<ResolverState & DnsKernelContext> = 
  * const server = getNextResolver(kernel);
  * ```
  */
-export function getNextResolver(
-  kernel: PluginKernel,
-): string {
+export function getNextResolver(kernel: PluginKernel): string {
   const state = kernel.context.customState as ResolverState;
   const servers = state.servers;
   const strategy = kernel.context.options.rotationStrategy ?? 'failover';
@@ -106,9 +104,7 @@ export function getNextResolver(
   const health = state.health;
 
   // Filter out failed and unhealthy servers
-  const availableServers = servers.filter(
-    (s) => !failed.has(s) && health.get(s) !== false,
-  );
+  const availableServers = servers.filter((s) => !failed.has(s) && health.get(s) !== false);
 
   if (availableServers.length === 0) {
     // Every server is marked failed/unhealthy: reset and start over, otherwise
@@ -151,10 +147,7 @@ export function getNextResolver(
  * markResolverFailed(kernel, '8.8.8.8');
  * ```
  */
-export function markResolverFailed(
-  kernel: PluginKernel,
-  server: string,
-): void {
+export function markResolverFailed(kernel: PluginKernel, server: string): void {
   const state = kernel.context.customState as ResolverState;
   const failed = state.failed;
   const health = state.health;
@@ -241,10 +234,7 @@ export function addResolver(kernel: PluginKernel, server: string): void {
  * removeResolver(kernel, '9.9.9.9');
  * ```
  */
-export function removeResolver(
-  kernel: PluginKernel,
-  server: string,
-): boolean {
+export function removeResolver(kernel: PluginKernel, server: string): boolean {
   const state = kernel.context.customState as ResolverState;
   const servers = state.servers;
   const health = state.health;
@@ -276,10 +266,7 @@ export function removeResolver(
  * const healthy = getResolverHealth(kernel, '8.8.8.8');
  * ```
  */
-export function getResolverHealth(
-  kernel: PluginKernel,
-  server: string,
-): boolean | undefined {
+export function getResolverHealth(kernel: PluginKernel, server: string): boolean | undefined {
   const state = kernel.context.customState as ResolverState;
   const health = state.health;
   return health.get(server);
@@ -297,11 +284,7 @@ export function getResolverHealth(
  * setResolverHealth(kernel, '8.8.8.8', true);
  * ```
  */
-export function setResolverHealth(
-  kernel: PluginKernel,
-  server: string,
-  healthy: boolean,
-): void {
+export function setResolverHealth(kernel: PluginKernel, server: string, healthy: boolean): void {
   const state = kernel.context.customState as ResolverState;
   const health = state.health;
   health.set(server, healthy);

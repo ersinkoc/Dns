@@ -182,7 +182,10 @@ export function expandIPv6(ip: string): string {
   // Convert an embedded IPv4 tail (::ffff:192.0.2.1) into two hex groups
   if (ip.includes('.')) {
     const lastColon = ip.lastIndexOf(':');
-    const octets = ip.slice(lastColon + 1).split('.').map((o) => Number.parseInt(o, 10));
+    const octets = ip
+      .slice(lastColon + 1)
+      .split('.')
+      .map((o) => Number.parseInt(o, 10));
     const high = ((octets[0]! << 8) | octets[1]!).toString(16);
     const low = ((octets[2]! << 8) | octets[3]!).toString(16);
     ip = `${ip.slice(0, lastColon + 1)}${high}:${low}`;

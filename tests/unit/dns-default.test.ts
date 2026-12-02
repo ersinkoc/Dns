@@ -20,7 +20,12 @@ beforeAll(async () => {
     if (q.type === T.A) return { answers: [{ type: T.A, rdata: rd.a('192.0.2.10') }] };
     if (q.type === T.MX) return { answers: [{ type: T.MX, rdata: rd.mx(5, 'mx.example.com') }] };
     if (q.type === T.PTR && q.name === '8.8.8.8.in-addr.arpa') {
-      return { answers: [{ type: T.PTR, rdata: rd.name('dns.google') }, { type: T.PTR, rdata: rd.name('alias.google') }] };
+      return {
+        answers: [
+          { type: T.PTR, rdata: rd.name('dns.google') },
+          { type: T.PTR, rdata: rd.name('alias.google') },
+        ],
+      };
     }
     if (q.type === T.PTR && q.name.endsWith('.ip6.arpa')) {
       return { answers: [{ type: T.PTR, rdata: rd.name('v6.example.net') }] };
@@ -39,11 +44,15 @@ afterAll(async () => {
 describe('dns.resolve', () => {
   it('returns just the records', async () => {
     await expect(dns.resolve('example.com', 'A')).resolves.toEqual(['192.0.2.10']);
-    await expect(dns.resolve('example.com', 'MX')).resolves.toEqual([{ priority: 5, exchange: 'mx.example.com' }]);
+    await expect(dns.resolve('example.com', 'MX')).resolves.toEqual([
+      { priority: 5, exchange: 'mx.example.com' },
+    ]);
   });
 
   it('accepts query options', async () => {
-    await expect(dns.resolve('example.com', 'A', { noCache: true, timeout: 1000 })).resolves.toEqual(['192.0.2.10']);
+    await expect(
+      dns.resolve('example.com', 'A', { noCache: true, timeout: 1000 })
+    ).resolves.toEqual(['192.0.2.10']);
   });
 
   it('is typed as returning the record array', () => {
@@ -76,7 +85,7 @@ describe('dns.reverse / dns.reverseAll', () => {
   it('builds the nibble-reversed ip6.arpa name for IPv6', async () => {
     await expect(dns.reverse('2001:db8::1')).resolves.toBe('v6.example.net');
     expect(server.queries.at(-1)!.name).toBe(
-      '1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa',
+      '1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa'
     );
   });
 

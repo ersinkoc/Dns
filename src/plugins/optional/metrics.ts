@@ -72,7 +72,10 @@ export const metricsPlugin: DnsPlugin<MetricsPluginState & DnsKernelContext> = {
     // Listen for query events to start timing
     kernel.on('query', (event) => {
       const data = event as { queryId: string | number; query: { name: string; type: string } };
-      const timers = kernel.getState('timers') as Map<string, { start: number; query: { name: string; type: string } }>;
+      const timers = kernel.getState('timers') as Map<
+        string,
+        { start: number; query: { name: string; type: string } }
+      >;
       timers.set(String(data.queryId), {
         start: Date.now(),
         query: data.query,
@@ -94,27 +97,27 @@ export const metricsPlugin: DnsPlugin<MetricsPluginState & DnsKernelContext> = {
     });
 
     // Listen for parsed response events to record counts
-    kernel.on(
-      'parsed-response',
-      (event) => {
-        const data = event as { query: { name: string; type: string }; response: { answers: unknown[] } };
-        // Record query count
-        recordMetric(kernel, {
-          name: 'queries-total',
-          value: 1,
-          timestamp: Date.now(),
-          labels: { type: data.query.type },
-        });
+    kernel.on('parsed-response', (event) => {
+      const data = event as {
+        query: { name: string; type: string };
+        response: { answers: unknown[] };
+      };
+      // Record query count
+      recordMetric(kernel, {
+        name: 'queries-total',
+        value: 1,
+        timestamp: Date.now(),
+        labels: { type: data.query.type },
+      });
 
-        // Record answer count
-        recordMetric(kernel, {
-          name: 'answers-total',
-          value: data.response.answers.length,
-          timestamp: Date.now(),
-          labels: { domain: data.query.name },
-        });
-      },
-    );
+      // Record answer count
+      recordMetric(kernel, {
+        name: 'answers-total',
+        value: data.response.answers.length,
+        timestamp: Date.now(),
+        labels: { domain: data.query.name },
+      });
+    });
 
     // Listen for error events to record errors
     kernel.on('error', (event) => {
@@ -214,7 +217,7 @@ export function getMetricNames(kernel: PluginKernel): string[] {
  */
 export function getMetricStats(
   kernel: PluginKernel,
-  name: string,
+  name: string
 ): { count: number; min: number; max: number; avg: number; sum: number } | undefined {
   const metrics = getMetrics(kernel, name);
 
@@ -291,9 +294,12 @@ export function getAllMetrics(kernel: PluginKernel): Record<string, Metric[]> {
 export function startTimer(
   kernel: PluginKernel,
   queryId: string,
-  query: { name: string; type: string },
+  query: { name: string; type: string }
 ): void {
-  const timers = kernel.getState('timers') as Map<string, { start: number; query: { name: string; type: string } }>;
+  const timers = kernel.getState('timers') as Map<
+    string,
+    { start: number; query: { name: string; type: string } }
+  >;
   timers.set(queryId, { start: Date.now(), query });
 }
 
@@ -310,7 +316,10 @@ export function startTimer(
  * ```
  */
 export function stopTimer(kernel: PluginKernel, queryId: string): number | undefined {
-  const timers = kernel.getState('timers') as Map<string, { start: number; query: { name: string; type: string } }>;
+  const timers = kernel.getState('timers') as Map<
+    string,
+    { start: number; query: { name: string; type: string } }
+  >;
   const timer = timers.get(queryId);
 
   if (!timer) return undefined;
@@ -345,10 +354,13 @@ export function stopTimer(kernel: PluginKernel, queryId: string): number | undef
  * ```
  */
 export function getMetricsSummary(
-  kernel: PluginKernel,
+  kernel: PluginKernel
 ): Record<string, { count: number; min?: number; max?: number; avg?: number; sum?: number }> {
   const names = getMetricNames(kernel);
-  const summary: Record<string, { count: number; min?: number; max?: number; avg?: number; sum?: number }> = {};
+  const summary: Record<
+    string,
+    { count: number; min?: number; max?: number; avg?: number; sum?: number }
+  > = {};
 
   for (const name of names) {
     const stats = getMetricStats(kernel, name);

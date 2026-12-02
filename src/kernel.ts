@@ -6,12 +6,7 @@
  * @module
  */
 
-import type {
-  DnsPlugin,
-  KernelEvent,
-  EventListener,
-  ResolverOptions,
-} from './types.js';
+import type { DnsPlugin, KernelEvent, EventListener, ResolverOptions } from './types.js';
 import { PluginError } from './errors.js';
 
 /**
@@ -133,9 +128,7 @@ export class DnsKernel<TContext = Record<string, unknown>> {
    * });
    * ```
    */
-  use<C extends TContext>(
-    plugin: DnsPlugin<C>,
-  ): this {
+  use<C extends TContext>(plugin: DnsPlugin<C>): this {
     // Validate plugin
     if (!plugin.name || typeof plugin.name !== 'string') {
       throw new PluginError('unknown', 'Plugin must have a valid name');
@@ -155,7 +148,7 @@ export class DnsKernel<TContext = Record<string, unknown>> {
         if (!this.context.plugins.has(dep)) {
           throw new PluginError(
             plugin.name,
-            `Missing dependency: ${dep}. Please register it first.`,
+            `Missing dependency: ${dep}. Please register it first.`
           );
         }
       }
@@ -173,7 +166,7 @@ export class DnsKernel<TContext = Record<string, unknown>> {
       throw new PluginError(
         plugin.name,
         `Plugin installation failed: ${error instanceof Error ? error.message : String(error)}`,
-        { cause: error as Error },
+        { cause: error as Error }
       );
     }
 
@@ -294,8 +287,7 @@ export class DnsKernel<TContext = Record<string, unknown>> {
 
         // Check if dependencies are satisfied
         const depsSatisfied =
-          !plugin.dependencies ||
-          plugin.dependencies.every((dep: string) => initialized.has(dep));
+          !plugin.dependencies || plugin.dependencies.every((dep: string) => initialized.has(dep));
 
         if (!depsSatisfied) continue;
 
@@ -308,7 +300,7 @@ export class DnsKernel<TContext = Record<string, unknown>> {
             throw new PluginError(
               plugin.name,
               `Plugin initialization failed: ${error instanceof Error ? error.message : String(error)}`,
-              { cause: error as Error },
+              { cause: error as Error }
             );
           }
         }
@@ -487,7 +479,7 @@ export class DnsKernel<TContext = Record<string, unknown>> {
  * ```
  */
 export function createKernel<TContext = Record<string, unknown>>(
-  options?: ResolverOptions,
+  options?: ResolverOptions
 ): DnsKernel<TContext> {
   return new DnsKernel<TContext>(options);
 }

@@ -18,7 +18,7 @@ export interface FakeDoh {
 /** Start a DNS-over-HTTPS endpoint (plain HTTP on loopback). */
 export async function startFakeDoh(
   handler: Handler,
-  options: { status?: number; mangle?: (body: Buffer) => Buffer; hang?: boolean } = {},
+  options: { status?: number; mangle?: (body: Buffer) => Buffer; hang?: boolean } = {}
 ): Promise<FakeDoh> {
   const requests: FakeDoh['requests'] = [];
   const server = http.createServer((req, res) => {
@@ -54,4 +54,3 @@ export async function startFakeDoh(
       }),
   };
 }
-

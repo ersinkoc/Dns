@@ -4,7 +4,17 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { DnsKernel } from '../../src/kernel.js';
-import { retryPlugin, calculateDelay, sleep, resetRetryCounter, getRetryCount, setMaxRetries, setRetryDelay, setBackoffStrategy, withRetry } from '../../src/plugins/optional/retry.js';
+import {
+  retryPlugin,
+  calculateDelay,
+  sleep,
+  resetRetryCounter,
+  getRetryCount,
+  setMaxRetries,
+  setRetryDelay,
+  setBackoffStrategy,
+  withRetry,
+} from '../../src/plugins/optional/retry.js';
 
 describe('Retry Plugin', () => {
   let kernel: DnsKernel;
@@ -221,7 +231,8 @@ describe('With Retry Function', () => {
   });
 
   it('should retry on failure and eventually succeed', async () => {
-    const fn = vi.fn()
+    const fn = vi
+      .fn()
       .mockRejectedValueOnce(new Error('Fail 1'))
       .mockRejectedValueOnce(new Error('Fail 2'))
       .mockResolvedValue('success');
@@ -243,9 +254,7 @@ describe('With Retry Function', () => {
     const retryHandler = vi.fn();
     kernel.on('retry', retryHandler);
 
-    const fn = vi.fn()
-      .mockRejectedValueOnce(new Error('Fail 1'))
-      .mockResolvedValue('success');
+    const fn = vi.fn().mockRejectedValueOnce(new Error('Fail 1')).mockResolvedValue('success');
 
     await withRetry(kernel, fn);
 
@@ -259,7 +268,8 @@ describe('With Retry Function', () => {
   });
 
   it('should update retry count during retries', async () => {
-    const fn = vi.fn()
+    const fn = vi
+      .fn()
       .mockRejectedValueOnce(new Error('Fail 1'))
       .mockRejectedValueOnce(new Error('Fail 2'))
       .mockResolvedValue('success');

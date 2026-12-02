@@ -46,7 +46,7 @@ export const RECORD_TYPE_VALUES: Record<RecordType, number> = {
  * @internal
  */
 export const RECORD_TYPE_NAMES: Record<number, RecordType> = Object.fromEntries(
-  Object.entries(RECORD_TYPE_VALUES).map(([name, value]) => [value, name as RecordType]),
+  Object.entries(RECORD_TYPE_VALUES).map(([name, value]) => [value, name as RecordType])
 );
 
 /**

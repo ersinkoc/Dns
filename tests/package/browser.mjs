@@ -14,14 +14,22 @@ const require = createRequire(import.meta.url);
 const browserDir = join(dirname(require.resolve('@oxog/dns/package.json')), 'dist/browser');
 
 // The browser bundle must not import Node built-ins
-const files = readdirSync(browserDir, { recursive: true }).filter((name) => String(name).endsWith('.js'));
+const files = readdirSync(browserDir, { recursive: true }).filter((name) =>
+  String(name).endsWith('.js')
+);
 assert.ok(files.length >= 3, 'browser build files are present');
 for (const name of files) {
   const code = readFileSync(join(browserDir, String(name)), 'utf8');
-  assert.doesNotMatch(code, /from\s*["']node:|import\(["']node:|require\(/, `${name} imports a Node module`);
+  assert.doesNotMatch(
+    code,
+    /from\s*["']node:|import\(["']node:|require\(/,
+    `${name} imports a Node module`
+  );
 }
 // Its CommonJS copy (require('@oxog/dns/browser')) only requires its own chunks
-const cjsFiles = readdirSync(browserDir, { recursive: true }).filter((name) => String(name).endsWith('.cjs'));
+const cjsFiles = readdirSync(browserDir, { recursive: true }).filter((name) =>
+  String(name).endsWith('.cjs')
+);
 assert.ok(cjsFiles.length >= 3, 'browser CommonJS build files are present');
 for (const name of cjsFiles) {
   const code = readFileSync(join(browserDir, String(name)), 'utf8');
@@ -45,7 +53,10 @@ const server = http.createServer((req, res) => {
     header.writeUInt16BE(0x8180 | (qtype === 1 ? 0 : 3), 2);
     header.writeUInt16BE(1, 4);
     header.writeUInt16BE(qtype === 1 ? 1 : 0, 6);
-    const answer = qtype === 1 ? Buffer.from([0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192, 0, 2, 7]) : Buffer.alloc(0);
+    const answer =
+      qtype === 1
+        ? Buffer.from([0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192, 0, 2, 7])
+        : Buffer.alloc(0);
     res.writeHead(200, { 'content-type': 'application/dns-message' });
     res.end(Buffer.concat([header, question, answer]));
   });
@@ -57,19 +68,24 @@ const url = `http://127.0.0.1:${server.address().port}/dns-query`;
 // node:http based fetch that only relies on the imported Buffer.
 globalThis.fetch = (target, init = {}) =>
   new Promise((resolve, reject) => {
-    const req = http.request(target, { method: init.method ?? 'GET', headers: init.headers }, (res) => {
-      const chunks = [];
-      res.on('data', (c) => chunks.push(c));
-      res.on('end', () => {
-        const body = Buffer.concat(chunks);
-        resolve({
-          ok: res.statusCode >= 200 && res.statusCode < 300,
-          status: res.statusCode,
-          statusText: res.statusMessage,
-          arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
+    const req = http.request(
+      target,
+      { method: init.method ?? 'GET', headers: init.headers },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const body = Buffer.concat(chunks);
+          resolve({
+            ok: res.statusCode >= 200 && res.statusCode < 300,
+            status: res.statusCode,
+            statusText: res.statusMessage,
+            arrayBuffer: async () =>
+              body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
+          });
         });
-      });
-    });
+      }
+    );
     init.signal?.addEventListener('abort', () => {
       req.destroy();
       reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
@@ -83,7 +99,8 @@ globalThis.crypto ??= (await import('node:crypto')).webcrypto;
 delete globalThis.Buffer;
 
 try {
-  const { createResolver, DnsError, DnsErrorCode, encodeQuery, toPunycode } = await import('@oxog/dns/browser');
+  const { createResolver, DnsError, DnsErrorCode, encodeQuery, toPunycode } =
+    await import('@oxog/dns/browser');
 
   assert.equal(encodeQuery(1, 'example.com', 'A').constructor, Uint8Array);
   assert.equal(toPunycode('münchen.de'), 'xn--mnchen-3ya.de');
@@ -96,15 +113,22 @@ try {
   const nx = await resolver.resolve('example.com', 'MX').catch((e) => e);
   assert.ok(nx instanceof DnsError);
   assert.equal(nx.code, DnsErrorCode.NXDOMAIN);
-  const aborted = await resolver.resolve('example.com', 'A', { signal: AbortSignal.abort() }).catch((e) => e);
+  const aborted = await resolver
+    .resolve('example.com', 'A', { signal: AbortSignal.abort() })
+    .catch((e) => e);
   assert.equal(aborted.code, 'ABORTED');
-  assert.deepEqual((await resolver.healthCheck()).map((h) => h.healthy), [true]);
+  assert.deepEqual(
+    (await resolver.healthCheck()).map((h) => h.healthy),
+    [true]
+  );
   await resolver.destroy();
   assert.equal((await resolver.resolve('example.com', 'A').catch((e) => e)).code, 'DESTROYED');
 
   // UDP and TCP are not available in browsers
   for (const type of ['udp', 'tcp']) {
-    const err = await createResolver({ type, servers: ['192.0.2.53'] }).resolve('example.com', 'A').catch((e) => e);
+    const err = await createResolver({ type, servers: ['192.0.2.53'] })
+      .resolve('example.com', 'A')
+      .catch((e) => e);
     assert.ok(err instanceof DnsError);
     assert.equal(err.code, 'NOT_SUPPORTED');
   }
@@ -129,7 +153,9 @@ const probe = `
   if (!(emitted instanceof main.DnsError)) throw new Error('plugins and main do not share DnsError');
   console.log('browser condition ok');
 `;
-execFileSync(process.execPath, ['--conditions=browser', '--input-type=module', '-e', probe], { stdio: 'inherit' });
+execFileSync(process.execPath, ['--conditions=browser', '--input-type=module', '-e', probe], {
+  stdio: 'inherit',
+});
 
 // Without the condition, Node keeps the Node build (UDP default)
 const node = await import('@oxog/dns');

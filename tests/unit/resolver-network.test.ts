@@ -15,7 +15,14 @@ import net from 'node:net';
 import { createResolver, type DnsResolver } from '../../src/core/resolver.js';
 import { DnsError, PluginError } from '../../src/errors.js';
 import { DnsErrorCode } from '../../src/types.js';
-import { cachePlugin, metricsPlugin, getMetrics, addResolver, removeResolver, getResolvers } from '../../src/plugins/index.js';
+import {
+  cachePlugin,
+  metricsPlugin,
+  getMetrics,
+  addResolver,
+  removeResolver,
+  getResolvers,
+} from '../../src/plugins/index.js';
 import {
   startFakeDns,
   startFakeDoh,
@@ -42,13 +49,19 @@ async function dnsServer(handler: Handler, host?: string): Promise<FakeDns> {
   return s;
 }
 
-async function dohServer(handler: Handler, options?: Parameters<typeof startFakeDoh>[1]): Promise<FakeDoh> {
+async function dohServer(
+  handler: Handler,
+  options?: Parameters<typeof startFakeDoh>[1]
+): Promise<FakeDoh> {
   const s = await startFakeDoh(handler, options);
   cleanups.push(s.close);
   return s;
 }
 
-function resolverFor(servers: string[], options: ConstructorParameters<typeof DnsResolver>[0] = {}): DnsResolver {
+function resolverFor(
+  servers: string[],
+  options: ConstructorParameters<typeof DnsResolver>[0] = {}
+): DnsResolver {
   const r = createResolver({ servers, timeout: 1000, retries: 0, retryDelay: 1, ...options });
   cleanups.push(() => r.destroy());
   return r;
@@ -67,7 +80,12 @@ async function rejection(p: Promise<unknown>): Promise<DnsError> {
 const answersFor = (q: Question): Reply => {
   switch (q.type) {
     case T.A:
-      return { answers: [{ type: T.A, ttl: 120, rdata: rd.a('192.0.2.1') }, { type: T.A, ttl: 60, rdata: rd.a('192.0.2.2') }] };
+      return {
+        answers: [
+          { type: T.A, ttl: 120, rdata: rd.a('192.0.2.1') },
+          { type: T.A, ttl: 60, rdata: rd.a('192.0.2.2') },
+        ],
+      };
     case T.AAAA:
       return {
         answers: [
@@ -88,9 +106,29 @@ const answersFor = (q: Question): Reply => {
     case T.CNAME:
       return { answers: [{ type: T.CNAME, rdata: rd.name('target.example.net') }] };
     case T.NS:
-      return { answers: [{ type: T.NS, rdata: rd.name('ns1.example.com') }, { type: T.NS, rdata: rd.pointerToQuestion() }] };
+      return {
+        answers: [
+          { type: T.NS, rdata: rd.name('ns1.example.com') },
+          { type: T.NS, rdata: rd.pointerToQuestion() },
+        ],
+      };
     case T.SOA:
-      return { answers: [{ type: T.SOA, rdata: rd.soa('ns1.example.com', 'hostmaster.example.com', 2024010101, 7200, 3600, 1209600, 300) }] };
+      return {
+        answers: [
+          {
+            type: T.SOA,
+            rdata: rd.soa(
+              'ns1.example.com',
+              'hostmaster.example.com',
+              2024010101,
+              7200,
+              3600,
+              1209600,
+              300
+            ),
+          },
+        ],
+      };
     case T.SRV:
       return {
         answers: [
@@ -100,7 +138,12 @@ const answersFor = (q: Question): Reply => {
         ],
       };
     case T.CAA:
-      return { answers: [{ type: T.CAA, rdata: rd.caa(0, 'issue', 'letsencrypt.org') }, { type: T.CAA, rdata: rd.caa(128, 'iodef', 'mailto:sec@example.com') }] };
+      return {
+        answers: [
+          { type: T.CAA, rdata: rd.caa(0, 'issue', 'letsencrypt.org') },
+          { type: T.CAA, rdata: rd.caa(128, 'iodef', 'mailto:sec@example.com') },
+        ],
+      };
     case T.PTR:
       return { answers: [{ type: T.PTR, rdata: rd.name('host.example.com') }] };
     default:
@@ -142,10 +185,17 @@ describe('resolver over UDP: record types', () => {
   it('resolves MX, NS, CNAME, PTR and SOA records (including compressed names)', async () => {
     const s = await dnsServer(answersFor);
     const r = resolverFor([s.server]);
-    expect((await r.resolve('example.com', 'MX')).records).toEqual([{ priority: 10, exchange: 'mail.example.com' }]);
-    expect((await r.resolve('example.com', 'NS')).records).toEqual(['ns1.example.com', 'example.com']);
+    expect((await r.resolve('example.com', 'MX')).records).toEqual([
+      { priority: 10, exchange: 'mail.example.com' },
+    ]);
+    expect((await r.resolve('example.com', 'NS')).records).toEqual([
+      'ns1.example.com',
+      'example.com',
+    ]);
     expect((await r.resolve('www.example.com', 'CNAME')).records).toEqual(['target.example.net']);
-    expect((await r.resolve('1.2.0.192.in-addr.arpa', 'PTR')).records).toEqual(['host.example.com']);
+    expect((await r.resolve('1.2.0.192.in-addr.arpa', 'PTR')).records).toEqual([
+      'host.example.com',
+    ]);
     expect((await r.resolve('example.com', 'SOA')).records).toEqual([
       {
         nsname: 'ns1.example.com',
@@ -178,9 +228,17 @@ describe('resolver over UDP: record types', () => {
     const s = await dnsServer(answersFor);
     const r = resolverFor([s.server]);
     const unsorted = await r.resolve('_sip._tcp.example.com', 'SRV');
-    expect(unsorted.records.map((x) => x.target)).toEqual(['b.example.com', 'a.example.com', 'c.example.com']);
+    expect(unsorted.records.map((x) => x.target)).toEqual([
+      'b.example.com',
+      'a.example.com',
+      'c.example.com',
+    ]);
     const sorted = await r.resolve('_sip._tcp.example.com', 'SRV', { sortSrv: true });
-    expect(sorted.records.map((x) => x.target)).toEqual(['c.example.com', 'a.example.com', 'b.example.com']);
+    expect(sorted.records.map((x) => x.target)).toEqual([
+      'c.example.com',
+      'a.example.com',
+      'b.example.com',
+    ]);
     expect(s.queries[0]!.name).toBe('_sip._tcp.example.com');
   });
 
@@ -221,7 +279,15 @@ describe('resolver input handling', () => {
   it('rejects invalid names without sending a query', async () => {
     const s = await dnsServer(answersFor);
     const r = resolverFor([s.server]);
-    for (const bad of ['', '.', 'a..b', '-a.com', 'a b.com', `${'a'.repeat(64)}.com`, `${'a.'.repeat(127)}com`]) {
+    for (const bad of [
+      '',
+      '.',
+      'a..b',
+      '-a.com',
+      'a b.com',
+      `${'a'.repeat(64)}.com`,
+      `${'a.'.repeat(127)}com`,
+    ]) {
       const err = await rejection(r.resolve(bad, 'A'));
       expect(err).toBeInstanceOf(DnsError);
       expect(err.code).toBe(DnsErrorCode.INVALID_QUERY);
@@ -390,7 +456,9 @@ describe('resolver response matching (anti-spoofing)', () => {
       header.writeUInt16BE(0x8000, 2);
       return { raw: header };
     });
-    const err = await rejection(resolverFor([s.server], { timeout: 100 }).resolve('example.com', 'A'));
+    const err = await rejection(
+      resolverFor([s.server], { timeout: 100 }).resolve('example.com', 'A')
+    );
     expect(err.code).toBe(DnsErrorCode.TIMEOUT);
   });
 
@@ -406,7 +474,9 @@ describe('resolver response matching (anti-spoofing)', () => {
 describe('resolver transports', () => {
   it('retries a truncated UDP answer over TCP', async () => {
     const s = await dnsServer((q) =>
-      q.transport === 'udp' ? { tc: true } : { answers: [{ type: T.TXT, rdata: rd.txt('x'.repeat(200), 'y'.repeat(200)) }] },
+      q.transport === 'udp'
+        ? { tc: true }
+        : { answers: [{ type: T.TXT, rdata: rd.txt('x'.repeat(200), 'y'.repeat(200)) }] }
     );
     const res = await resolverFor([s.server]).resolve('example.com', 'TXT');
     expect(res.records).toEqual(['x'.repeat(200) + 'y'.repeat(200)]);
@@ -427,17 +497,21 @@ describe('resolver transports', () => {
 
   it('reports TCP connection errors, early close and timeouts', async () => {
     const port = await unusedPort();
-    const refused = await rejection(resolverFor([`127.0.0.1:${port}`], { type: 'tcp' }).resolve('example.com', 'A'));
+    const refused = await rejection(
+      resolverFor([`127.0.0.1:${port}`], { type: 'tcp' }).resolve('example.com', 'A')
+    );
     expect(refused.code).toBe(DnsErrorCode.NETWORK_ERROR);
 
     const closing = await dnsServer(() => ({ closeTcp: true }));
-    const closed = await rejection(resolverFor([closing.server], { type: 'tcp' }).resolve('example.com', 'A'));
+    const closed = await rejection(
+      resolverFor([closing.server], { type: 'tcp' }).resolve('example.com', 'A')
+    );
     expect(closed.code).toBe(DnsErrorCode.NETWORK_ERROR);
     expect(closed.message).toContain('Connection closed');
 
     const silent = await dnsServer(() => ({ drop: true }));
     const timedOut = await rejection(
-      resolverFor([silent.server], { type: 'tcp', timeout: 100 }).resolve('example.com', 'A'),
+      resolverFor([silent.server], { type: 'tcp', timeout: 100 }).resolve('example.com', 'A')
     );
     expect(timedOut.code).toBe(DnsErrorCode.TIMEOUT);
   });
@@ -473,7 +547,9 @@ describe('resolver transports', () => {
     expect(httpErr.code).toBe(DnsErrorCode.NETWORK_ERROR);
     expect(httpErr.message).toContain('502');
 
-    const mangled = await dohServer(answersFor, { mangle: (b) => Buffer.concat([Buffer.from([b[0]! ^ 1]), b.subarray(1)]) });
+    const mangled = await dohServer(answersFor, {
+      mangle: (b) => Buffer.concat([Buffer.from([b[0]! ^ 1]), b.subarray(1)]),
+    });
     const r2 = createResolver({ type: 'doh', server: mangled.url, retries: 0 });
     expect((await rejection(r2.resolve('example.com', 'A'))).message).toContain('does not match');
 
@@ -594,7 +670,9 @@ describe('resolver cache', () => {
   });
 
   it('does not cache TTL 0 answers', async () => {
-    const s = await dnsServer(() => ({ answers: [{ type: T.A, ttl: 0, rdata: rd.a('192.0.2.9') }] }));
+    const s = await dnsServer(() => ({
+      answers: [{ type: T.A, ttl: 0, rdata: rd.a('192.0.2.9') }],
+    }));
     const r = resolverFor([s.server], { cache: { enabled: true } });
     await r.resolve('example.com', 'A');
     expect((await r.resolve('example.com', 'A')).cached).toBe(false);
@@ -602,9 +680,18 @@ describe('resolver cache', () => {
   });
 
   it('applies minTtl / maxTtl / respectTtl to the cache lifetime', async () => {
-    const s = await dnsServer((q) => ({ answers: [{ type: T.A, ttl: q.name.startsWith('long') ? 100000 : 0, rdata: rd.a('192.0.2.9') }] }));
+    const s = await dnsServer((q) => ({
+      answers: [
+        { type: T.A, ttl: q.name.startsWith('long') ? 100000 : 0, rdata: rd.a('192.0.2.9') },
+      ],
+    }));
     const lifetime = (r: DnsResolver, key: string) => {
-      const entry = (r.kernel.context.customState.cache as Map<string, { createdAt: number; expiresAt: number; ttl: number }>).get(key)!;
+      const entry = (
+        r.kernel.context.customState.cache as Map<
+          string,
+          { createdAt: number; expiresAt: number; ttl: number }
+        >
+      ).get(key)!;
       return { lifetime: Math.round((entry.expiresAt - entry.createdAt) / 1000), ttl: entry.ttl };
     };
 
@@ -615,11 +702,15 @@ describe('resolver cache', () => {
     expect(lifetime(clamped, 'long.example.com:A')).toEqual({ lifetime: 3600, ttl: 100000 });
     expect((await clamped.resolve('short.example.com', 'A')).cached).toBe(true);
 
-    const fixed = resolverFor([s.server], { cache: { enabled: true, respectTtl: false, maxTtl: 42 } });
+    const fixed = resolverFor([s.server], {
+      cache: { enabled: true, respectTtl: false, maxTtl: 42 },
+    });
     await fixed.resolve('long.example.com', 'A');
     expect(lifetime(fixed, 'long.example.com:A').lifetime).toBe(42);
 
-    const ignoreWithoutMax = resolverFor([s.server], { cache: { enabled: true, respectTtl: false } });
+    const ignoreWithoutMax = resolverFor([s.server], {
+      cache: { enabled: true, respectTtl: false },
+    });
     await ignoreWithoutMax.resolve('long.example.com', 'A');
     expect(lifetime(ignoreWithoutMax, 'long.example.com:A').lifetime).toBe(100000);
   });
@@ -631,14 +722,20 @@ describe('resolver cache', () => {
     await r.resolve('b.example', 'A');
     expect((await r.resolve('a.example', 'A')).cached).toBe(true); // a is now the most recent
     await r.resolve('c.example', 'A'); // evicts b
-    expect([...(r.kernel.context.customState.cache as Map<string, unknown>).keys()]).toEqual(['a.example:A', 'c.example:A']);
+    expect([...(r.kernel.context.customState.cache as Map<string, unknown>).keys()]).toEqual([
+      'a.example:A',
+      'c.example:A',
+    ]);
     expect((await r.resolve('a.example', 'A')).cached).toBe(true);
     expect((await r.resolve('b.example', 'A')).cached).toBe(false);
 
     // Refreshing an entry also makes it the most recent one
     await r.resolve('c.example', 'A', { noCache: true });
     await r.resolve('d.example', 'A'); // evicts b (a was used after b was stored)
-    expect([...(r.kernel.context.customState.cache as Map<string, unknown>).keys()]).toEqual(['c.example:A', 'd.example:A']);
+    expect([...(r.kernel.context.customState.cache as Map<string, unknown>).keys()]).toEqual([
+      'c.example:A',
+      'd.example:A',
+    ]);
   });
 
   it('averages getStats().averageDuration over answered queries only (regression: divided by totalQueries)', async () => {
@@ -651,7 +748,12 @@ describe('resolver cache', () => {
     await slow; // one 200 ms network query
     expect((await r.resolve('example.com', 'A')).cached).toBe(true); // one cache hit
     await rejection(r.resolve('missing.example.com', 'A')); // one failure
-    expect(r.getStats()).toEqual({ totalQueries: 3, successfulQueries: 1, failedQueries: 1, averageDuration: 200 });
+    expect(r.getStats()).toEqual({
+      totalQueries: 3,
+      successfulQueries: 1,
+      failedQueries: 1,
+      averageDuration: 200,
+    });
   });
 
   it('expires entries after their TTL', async () => {
@@ -678,7 +780,9 @@ describe('resolver cache', () => {
 
     const mx = await r.resolve('example.com', 'MX');
     mx.records[0]!.priority = 99;
-    expect((await r.resolve('example.com', 'MX')).records).toEqual([{ priority: 10, exchange: 'mail.example.com' }]);
+    expect((await r.resolve('example.com', 'MX')).records).toEqual([
+      { priority: 10, exchange: 'mail.example.com' },
+    ]);
   });
 });
 
@@ -701,7 +805,10 @@ describe('resolver DNSSEC (upstream AD flag)', () => {
 
   it('rejects unauthenticated answers only when requireValid is set', async () => {
     const s = await dnsServer(answersFor);
-    const strict = resolverFor([s.server], { dnssec: { enabled: true, requireValid: true }, retries: 2 });
+    const strict = resolverFor([s.server], {
+      dnssec: { enabled: true, requireValid: true },
+      retries: 2,
+    });
     const err = await rejection(strict.resolve('example.com', 'A'));
     expect(err.code).toBe(DnsErrorCode.DNSSEC_INVALID);
     expect(s.queries).toHaveLength(1); // not retried
@@ -749,7 +856,7 @@ describe('resolver plugin bookkeeping', () => {
     const s = await dnsServer(answersFor);
     const r = resolverFor([s.server]);
     const results = await Promise.all(
-      Array.from({ length: 50 }, (_, i) => r.resolve(`host${i}.example.com`, 'A')),
+      Array.from({ length: 50 }, (_, i) => r.resolve(`host${i}.example.com`, 'A'))
     );
     expect(results.every((x) => x.records.length === 2)).toBe(true);
     expect(r.getStats()).toMatchObject({ totalQueries: 50, successfulQueries: 50 });
@@ -807,10 +914,10 @@ describe('resolver UDP socket failures', () => {
     vi.spyOn(dgram, 'createSocket').mockImplementation(((type: 'udp4') => {
       const socket = real(type);
       const close = socket.close.bind(socket);
-      socket.close = (() => {
+      socket.close = () => {
         close();
         throw new Error('already closed');
-      });
+      };
       return socket;
     }) as never);
     const res = await resolverFor([s.server]).resolve('example.com', 'A');
@@ -830,8 +937,18 @@ describe('resolver UDP source validation', () => {
         const forged = buildReply(q, { answers: [{ type: T.A, rdata: rd.a('6.6.6.6') }] });
         const genuine = buildReply(q, { answers: [{ type: T.A, rdata: rd.a('192.0.2.1') }] });
         setImmediate(() => {
-          socket.emit('message', forged, { address: '192.0.2.66', port, family: 'IPv4', size: forged.length });
-          socket.emit('message', genuine, { address: host, port, family: 'IPv4', size: genuine.length });
+          socket.emit('message', forged, {
+            address: '192.0.2.66',
+            port,
+            family: 'IPv4',
+            size: forged.length,
+          });
+          socket.emit('message', genuine, {
+            address: host,
+            port,
+            family: 'IPv4',
+            size: genuine.length,
+          });
         });
       }) as never;
       return socket;
@@ -847,9 +964,16 @@ describe('resolver UDP source validation', () => {
     vi.spyOn(dgram, 'createSocket').mockImplementation(((type: 'udp6') => {
       const socket = real(type);
       socket.send = ((msg: Buffer, port: number) => {
-        const genuine = buildReply(parseQuestion(msg, 'udp'), { answers: [{ type: T.A, rdata: rd.a('192.0.2.1') }] });
+        const genuine = buildReply(parseQuestion(msg, 'udp'), {
+          answers: [{ type: T.A, rdata: rd.a('192.0.2.1') }],
+        });
         setImmediate(() => {
-          socket.emit('message', genuine, { address: '2001:db8:0:0:0:0:0:53', port, family: 'IPv6', size: genuine.length });
+          socket.emit('message', genuine, {
+            address: '2001:db8:0:0:0:0:0:53',
+            port,
+            family: 'IPv6',
+            size: genuine.length,
+          });
         });
       }) as never;
       return socket;

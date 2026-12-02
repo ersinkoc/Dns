@@ -86,12 +86,16 @@ export async function startFakeDns(handler: Handler, host = '127.0.0.1'): Promis
       const reply = await handler(q);
       if (reply.drop || closed) return;
       if (reply.before) udp.send(reply.before, rinfo.port, rinfo.address);
-      if (reply.spoofFirst) spoofer.send(buildReply(q, reply.spoofFirst), rinfo.port, rinfo.address);
+      if (reply.spoofFirst)
+        spoofer.send(buildReply(q, reply.spoofFirst), rinfo.port, rinfo.address);
       const body = buildReply(q, reply);
-      setTimeout(() => {
-        // The server may have been closed meanwhile
-        if (!closed) udp.send(body, rinfo.port, rinfo.address);
-      }, reply.spoofFirst || reply.before ? 20 : 0);
+      setTimeout(
+        () => {
+          // The server may have been closed meanwhile
+          if (!closed) udp.send(body, rinfo.port, rinfo.address);
+        },
+        reply.spoofFirst || reply.before ? 20 : 0
+      );
     });
 
     return {

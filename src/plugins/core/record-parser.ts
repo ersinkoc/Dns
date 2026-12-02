@@ -9,7 +9,13 @@
 import type { DnsPlugin } from '../../types.js';
 import type { DnsKernel, DnsKernelContext, PluginKernel } from '../../kernel.js';
 import type { DnsQuery } from '../../types.js';
-import { parseRecords, isNXDOMAIN, isSERVFAIL, getMinTtl, sortSRVRecords } from '../../core/parser.js';
+import {
+  parseRecords,
+  isNXDOMAIN,
+  isSERVFAIL,
+  getMinTtl,
+  sortSRVRecords,
+} from '../../core/parser.js';
 import { decodeResponse } from '../../core/wire.js';
 import { DnsError } from '../../errors.js';
 
@@ -70,7 +76,14 @@ export const recordParserPlugin: DnsPlugin<ParserState & DnsKernelContext> = {
     // Listen for response events to parse them
     kernel.on('response', async (data: unknown) => {
       const state = kernel.getState('queries') as Map<number, DnsQuery> | undefined;
-      if (!state || !data || typeof data !== 'object' || !('queryId' in data) || !('buffer' in data)) return;
+      if (
+        !state ||
+        !data ||
+        typeof data !== 'object' ||
+        !('queryId' in data) ||
+        !('buffer' in data)
+      )
+        return;
 
       const queryId = (data as { queryId: number }).queryId;
       const buffer = (data as { buffer: Buffer }).buffer;
@@ -142,10 +155,7 @@ export const recordParserPlugin: DnsPlugin<ParserState & DnsKernelContext> = {
  * const parsed = getParsedResponse(kernel, 'example.com:A');
  * ```
  */
-export function getParsedResponse(
-  kernel: PluginKernel,
-  key: string,
-): ParsedResponse | undefined {
+export function getParsedResponse(kernel: PluginKernel, key: string): ParsedResponse | undefined {
   const state = (kernel as DnsKernel<ParserState>).getState('responses');
   if (!state) return undefined;
   return state.get(key);
@@ -166,7 +176,7 @@ export function getParsedResponse(
 export function setParsedResponse(
   kernel: PluginKernel,
   key: string,
-  response: ParsedResponse,
+  response: ParsedResponse
 ): void {
   let state = (kernel as DnsKernel<ParserState>).getState('responses');
   if (!state) {

@@ -112,7 +112,11 @@ export const loggerPlugin: DnsPlugin<LoggerPluginState & DnsKernelContext> = {
     });
 
     kernel.on('parsed-response', (event) => {
-      const data = event as { query: { name: string; type: string }; records: unknown[]; ttl: number };
+      const data = event as {
+        query: { name: string; type: string };
+        records: unknown[];
+        ttl: number;
+      };
       log(kernel, 'info', 'DNS response parsed', {
         domain: data.query.name,
         type: data.query.type,
@@ -173,7 +177,7 @@ export function log(
   kernel: PluginKernel,
   level: LogLevel,
   message: string,
-  data?: Record<string, unknown>,
+  data?: Record<string, unknown>
 ): void {
   const minLevel = kernel.getState('minLevel') as LogLevel;
   const maxLogs = kernel.getState('maxLogs') as number;
@@ -275,10 +279,7 @@ export function setMinLogLevel(kernel: PluginKernel, level: LogLevel): void {
  * });
  * ```
  */
-export function setLogFunction(
-  kernel: PluginKernel,
-  fn: (entry: LogEntry) => void,
-): void {
+export function setLogFunction(kernel: PluginKernel, fn: (entry: LogEntry) => void): void {
   kernel.setState('logFn', fn);
 }
 
