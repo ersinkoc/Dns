@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-02
+
 ### Fixed
 
 - Resolvers with `cache` enabled returned the cached records array itself: changing a result (`records.push()`, `records.sort()`, editing an MX object, ...) changed what later cache hits returned. Results are now copies.
