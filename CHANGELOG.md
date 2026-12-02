@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-02
+
 ### Added
 
 - `require('@oxog/dns/browser')` loads a CommonJS copy of the browser build (`dist/browser/*.cjs`, types from `dist/index.d.cts`). The entry was ESM-only, so `require()` failed on Node 18 (`ERR_REQUIRE_ESM`) and on Node 20/22 it loaded the ESM build. `import` and the `browser` condition of `@oxog/dns` and `@oxog/dns/plugins` are unchanged.
