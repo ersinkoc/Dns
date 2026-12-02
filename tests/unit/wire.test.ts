@@ -326,6 +326,37 @@ describe('DNS wire format', () => {
       expect(() => decodeName(buffer, 0)).toThrow();
     });
 
+    it('should reject names over 255 octets, also across compression pointers', () => {
+      const label = (n: number) => [n, ...new Array<number>(n).fill(0x61)];
+      // 63+63+61 labels: 3 * 64 - 2 + 1 (root) = 191 octets
+      const suffix = [...label(63), ...label(63), ...label(61), 0];
+      const max = Buffer.from([...suffix, ...label(63), 0xc0, 0x00]); // 64 + 191 = 255
+      expect(decodeName(max, suffix.length)[0]).toHaveLength(253);
+      const tooLong = Buffer.from([...label(63), ...label(63), ...label(63), ...label(63), 0]);
+      expect(() => decodeName(tooLong, 0)).toThrow('Domain name too long');
+    });
+
+    it('should reject the reserved 0x40/0x80 label types', () => {
+      expect(() =>
+        decodeName(Buffer.from([0x40, ...new Array<number>(64).fill(0x61), 0]), 0)
+      ).toThrow('Invalid label length: 64');
+      expect(() => decodeName(Buffer.from([0x80, 0x61, 0]), 0)).toThrow(
+        'Invalid label length: 128'
+      );
+    });
+
+    it('should stop following a chain of more than 128 compression pointers', () => {
+      // Pointer i points at pointer i - 1; the first one points at a root label
+      const bytes = [0];
+      for (let i = 0; i < 200; i++) {
+        const prev = i === 0 ? 0 : 1 + (i - 1) * 2;
+        bytes.push(0xc0 | (prev >> 8), prev & 0xff);
+      }
+      const buffer = Buffer.from(bytes);
+      expect(decodeName(buffer, 1 + 100 * 2)[0]).toBe('');
+      expect(() => decodeName(buffer, buffer.length - 2)).toThrow('Too many compression pointers');
+    });
+
     it('should handle compression pointer at end of buffer', () => {
       const buffer = Buffer.from([
         0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x00, 0xc0, 0x00,

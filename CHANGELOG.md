@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- After a truncated (TC) UDP answer, the TCP retry got the full `timeout` again, so one attempt could take almost twice `timeout`. The TCP retry now only gets the time that is left (also for `healthCheck()` probes).
+- IPv4 addresses with leading zeros (`192.168.001.010`, `8.8.8.08`) were accepted: `reverse()`/`reverseAll()`/`ipToReverse()` queried a name no zone contains (`010.001.168.192.in-addr.arpa`) and such strings were used as IPv4 server addresses. `isValidIPv4()` (and `isValidIP()`, `isValidHost()`, `ipv4ToReverse()`) now reject them, like Node's `net.isIPv4()`.
+- MX, SRV, SOA, CNAME, NS and PTR records whose data was shorter than their contents were completed with bytes of the following record (for example an MX record without an exchange name returned the next record's owner name). Such responses are now rejected as malformed (`UNKNOWN`, "Malformed DNS response", retried like other malformed answers).
+- Names in responses were not checked against the DNS limits: `decodeName()` accepted names longer than 255 octets and the reserved label types (length bytes `0x40`–`0xBF`), and followed any number of compression pointers, so a hostile 64 KiB response could expand into tens of megabytes of names. Such responses are now rejected as malformed.
+
 ## [1.3.1] - 2026-12-02
 
 ### Fixed

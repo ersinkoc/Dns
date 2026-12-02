@@ -341,6 +341,24 @@ describe('resolver error mapping', () => {
     expect(err.cause).toBeInstanceOf(Error);
   });
 
+  it('rejects record data that is shorter than its contents', async () => {
+    // The next record must not be read as the rest of a truncated one
+    const next = { type: T.A, rdata: rd.a('192.0.2.1') };
+    const s = await dnsServer((q) => {
+      const soa = rd.soa('ns.example', 'host.example', 1, 2, 3, 4, 5);
+      if (q.type === T.MX) return { answers: [{ type: T.MX, rdata: Buffer.from([0, 10]) }, next] };
+      if (q.type === T.SOA)
+        return { answers: [{ type: T.SOA, rdata: soa.subarray(0, -8) }, next, next] };
+      return { answers: [{ type: T.CNAME, rdata: Buffer.alloc(0) }, next] };
+    });
+    const r = resolverFor([s.server]);
+    for (const type of ['MX', 'SOA', 'CNAME'] as const) {
+      const err = await rejection(r.resolve('example.com', type));
+      expect(err.code).toBe(DnsErrorCode.UNKNOWN);
+      expect(err.message).toContain('Malformed DNS response');
+    }
+  });
+
   it('times out with the real domain and type, and clears its timer', async () => {
     const s = await dnsServer(() => ({ drop: true }));
     const r = resolverFor([s.server], { timeout: 80 });
@@ -482,6 +500,26 @@ describe('resolver transports', () => {
     expect(res.records).toEqual(['x'.repeat(200) + 'y'.repeat(200)]);
     expect(s.queries.map((q) => q.transport)).toEqual(['udp', 'tcp']);
   });
+
+  it('gives the TCP retry of a truncated answer only the time that is left', async () => {
+    // Only Date is faked: the UDP leg "takes" 4990 of the 5000 ms
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const s = await dnsServer((q) => {
+        if (q.transport === 'tcp') return { drop: true };
+        vi.setSystemTime(Date.now() + 4990);
+        return { tc: true };
+      });
+      const r = resolverFor([s.server], { timeout: 5000 });
+      expect((await rejection(r.resolve('example.com', 'A'))).code).toBe(DnsErrorCode.TIMEOUT);
+      // Health probes (their own timeout, no budget) are bounded the same way
+      const [probe] = await r.healthCheck({ timeout: 5000 });
+      expect(probe!.error?.code).toBe(DnsErrorCode.TIMEOUT);
+      expect(s.queries.map((q) => q.transport)).toEqual(['udp', 'tcp', 'udp', 'tcp']);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 2000);
 
   it("uses TCP when type is 'tcp' (including split frames and unrelated messages)", async () => {
     const s = await dnsServer((q) => {

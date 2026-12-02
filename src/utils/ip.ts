@@ -9,11 +9,12 @@ import { isValidDomain } from './domain.js';
 import { allocBytes, bytesFrom, readU16, writeU16 } from './bytes.js';
 
 /**
- * IPv4 address regex pattern.
+ * IPv4 address regex pattern. Octets with leading zeros (`010`) are rejected:
+ * they are ambiguous (octal for `inet_aton`) and not valid in reverse names.
  *
  * @internal
  */
-const IPV4_PATTERN = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+const IPV4_PATTERN = /^(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})$/;
 
 /**
  * IPv6 address regex pattern (simplified).

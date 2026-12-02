@@ -33,6 +33,15 @@ const POINTER_MASK = 0xc0;
 const MAX_NAME_LENGTH = 255;
 
 /**
+ * Maximum number of compression pointers followed while decoding one name:
+ * a name of at most 255 octets has at most 127 labels, so a valid message
+ * never needs more.
+ *
+ * @internal
+ */
+const MAX_POINTERS = 128;
+
+/**
  * Encode a domain name to DNS wire format.
  *
  * Supports label compression if an optional compression map is provided.
@@ -119,6 +128,8 @@ export function decodeName(buffer: Buffer, offset: number): [string, number] {
   const seen = new Set<number>();
   let originalOffset = offset;
   let compressed = false;
+  // Octets of the name so far, counting the root label (RFC 1035 section 3.1)
+  let nameLength = 1;
 
   while (true) {
     // Check for buffer overflow
@@ -149,9 +160,21 @@ export function decodeName(buffer: Buffer, offset: number): [string, number] {
         throw new Error('Compression loop detected');
       }
       seen.add(pointer);
+      if (seen.size > MAX_POINTERS) {
+        throw new Error('Too many compression pointers');
+      }
 
       offset = pointer;
       continue;
+    }
+
+    // 0x40 and 0x80 label types are reserved (RFC 6891 section 5)
+    if (length > 63) {
+      throw new Error(`Invalid label length: ${length}`);
+    }
+    nameLength += 1 + length;
+    if (nameLength > MAX_NAME_LENGTH) {
+      throw new Error('Domain name too long');
     }
 
     // Read label

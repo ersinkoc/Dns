@@ -648,10 +648,13 @@ export class DnsResolver {
     if (this._options.type === 'tcp') {
       return tcpExchange(addr, query, ctx);
     }
+    const started = Date.now();
     const response = await udpExchange(addr, query, ctx);
-    // Truncated UDP answer: repeat the query over TCP (RFC 7766)
+    // Truncated UDP answer: repeat the query over TCP (RFC 7766), within
+    // what is left of the time budget
     if ((readU16(response, 2) & FLAG_TC) !== 0) {
-      return tcpExchange(addr, query, ctx);
+      const budget = Math.max(1, (ctx.budget ?? ctx.timeout) - (Date.now() - started));
+      return tcpExchange(addr, query, { ...ctx, budget });
     }
     return response;
   }

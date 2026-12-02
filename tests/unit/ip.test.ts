@@ -54,6 +54,15 @@ describe('isValidIPv4', () => {
     expect(isValidIPv4('1.1.1.-1')).toBe(false);
   });
 
+  it('should reject octets with leading zeros (ambiguous, like net.isIPv4)', () => {
+    expect(isValidIPv4('192.168.001.010')).toBe(false);
+    expect(isValidIPv4('8.8.8.08')).toBe(false);
+    expect(isValidIPv4('00.0.0.0')).toBe(false);
+    expect(isValidIPv4('10.0.0.1')).toBe(true);
+    // reverse() would otherwise query 010.001.168.192.in-addr.arpa
+    expect(() => ipv4ToReverse('192.168.001.010')).toThrow(ValidationError);
+  });
+
   it('should accept edge cases', () => {
     expect(isValidIPv4('0.0.0.0')).toBe(true);
     expect(isValidIPv4('255.255.255.255')).toBe(true);

@@ -21,6 +21,36 @@ import { bufferToIPv4, bufferToIPv6 } from '../utils/ip.js';
 import { ascii, offsetOf, readU16, readU32, utf8 } from '../utils/bytes.js';
 
 /**
+ * Decode a domain name stored at `offset` inside the record data `rdata`
+ * (a view into `buffer`) and check that it ends inside the record data, so a
+ * malformed record never takes bytes from the record that follows it.
+ *
+ * @returns Tuple of [domainName, offset after the name]
+ * @internal
+ */
+function decodeRdataName(
+  buffer: Buffer,
+  rdata: Buffer,
+  rdataOffset: number,
+  offset: number
+): [string, number] {
+  const [name, end] = decodeName(buffer, offset);
+  checkRdataEnd(rdata, rdataOffset, end);
+  return [name, end];
+}
+
+/**
+ * Throw when a read that ends at `end` goes past the record data.
+ *
+ * @internal
+ */
+function checkRdataEnd(rdata: Buffer, rdataOffset: number, end: number): void {
+  if (end > rdataOffset + rdata.length) {
+    throw new Error('Record data shorter than its contents');
+  }
+}
+
+/**
  * Parse A record data.
  *
  * @param rdata - Record data buffer
@@ -69,7 +99,7 @@ export function parseCNAMERecord(buffer: Buffer, rdata: Buffer): string {
   // rdata contains the compressed domain name
   // We need to decode it from the full buffer
   const rdataOffset = offsetOf(buffer, rdata);
-  const [name] = decodeName(buffer, rdataOffset);
+  const [name] = decodeRdataName(buffer, rdata, rdataOffset, rdataOffset);
   return name;
 }
 
@@ -88,7 +118,7 @@ export function parseCNAMERecord(buffer: Buffer, rdata: Buffer): string {
  */
 export function parseNSRecord(buffer: Buffer, rdata: Buffer): string {
   const rdataOffset = offsetOf(buffer, rdata);
-  const [name] = decodeName(buffer, rdataOffset);
+  const [name] = decodeRdataName(buffer, rdata, rdataOffset, rdataOffset);
   return name;
 }
 
@@ -107,7 +137,7 @@ export function parseNSRecord(buffer: Buffer, rdata: Buffer): string {
  */
 export function parsePTRRecord(buffer: Buffer, rdata: Buffer): string {
   const rdataOffset = offsetOf(buffer, rdata);
-  const [name] = decodeName(buffer, rdataOffset);
+  const [name] = decodeRdataName(buffer, rdata, rdataOffset, rdataOffset);
   return name;
 }
 
@@ -127,7 +157,7 @@ export function parsePTRRecord(buffer: Buffer, rdata: Buffer): string {
 export function parseMXRecord(buffer: Buffer, rdata: Buffer): MxRecord {
   const rdataOffset = offsetOf(buffer, rdata);
   const priority = readU16(rdata, 0);
-  const [exchange] = decodeName(buffer, rdataOffset + 2);
+  const [exchange] = decodeRdataName(buffer, rdata, rdataOffset, rdataOffset + 2);
   return { priority, exchange };
 }
 
@@ -149,7 +179,7 @@ export function parseSRVRecord(buffer: Buffer, rdata: Buffer): SrvRecord {
   const priority = readU16(rdata, 0);
   const weight = readU16(rdata, 2);
   const port = readU16(rdata, 4);
-  const [target] = decodeName(buffer, rdataOffset + 6);
+  const [target] = decodeRdataName(buffer, rdata, rdataOffset, rdataOffset + 6);
   return { priority, weight, port, target };
 }
 
@@ -170,11 +200,12 @@ export function parseSOARecord(buffer: Buffer, rdata: Buffer): SoaRecord {
   const rdataOffset = offsetOf(buffer, rdata);
   let offset = rdataOffset;
 
-  const [nsname, newOffset1] = decodeName(buffer, offset);
+  const [nsname, newOffset1] = decodeRdataName(buffer, rdata, rdataOffset, offset);
   offset = newOffset1;
 
-  const [hostmaster, newOffset2] = decodeName(buffer, offset);
+  const [hostmaster, newOffset2] = decodeRdataName(buffer, rdata, rdataOffset, offset);
   offset = newOffset2;
+  checkRdataEnd(rdata, rdataOffset, offset + 20);
 
   const serial = readU32(buffer, offset);
   const refresh = readU32(buffer, offset + 4);
