@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- README examples are now tested (`tests/readme/`): each code block runs against local fake DNS/DoH servers and a drift guard fails when the README changes without the test. Two examples were fixed: the plugin example did not compile under `strict` (`install: (k) =>` left `k` and the `query` listener's `data` implicitly `any`; it is now `install: (k: DnsKernel) =>`), and the cancellation example left the aborted lookup's rejection unhandled (it now ends with `await pending.catch(...)`, which logs `'ABORTED'`).
+
 ## [1.4.0] - 2026-12-02
 
 ### Changed

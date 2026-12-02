@@ -190,6 +190,7 @@ lookups are not retried.
 const controller = new AbortController();
 const pending = resolver.resolve('example.com', 'A', { signal: controller.signal });
 controller.abort();
+await pending.catch((error) => console.log(error.code)); // 'ABORTED'
 
 await dns.resolve('example.com', 'MX', { signal: AbortSignal.timeout(1000) });
 await dns.reverse('8.8.8.8', { signal });
@@ -294,7 +295,7 @@ const kernel = createKernel({ timeout: 5000 });
 kernel.use({
   name: 'my-plugin',
   version: '1.0.0',
-  install: (k) => {
+  install: (k: DnsKernel) => {
     k.on('query', async (data) => {
       console.log('Query:', data);
     });
