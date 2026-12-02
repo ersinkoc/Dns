@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-02
+
 ### Changed
 
 - DNS-over-HTTPS answers must have `Content-Type: application/dns-message` (RFC 8484; parameters and letter case are ignored) and be at most 65,535 bytes, the largest DNS message. Other answers fail with `NETWORK_ERROR`; an oversized body is cancelled as soon as it passes the limit instead of being read to the end.
