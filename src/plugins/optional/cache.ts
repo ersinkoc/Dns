@@ -90,6 +90,15 @@ export const cachePlugin: DnsPlugin<CachePluginState & DnsKernelContext> = {
 
     const opts = typeof options === 'boolean' ? DEFAULT_OPTIONS : { ...DEFAULT_OPTIONS, ...options };
 
+    // Never take over state that someone else owns: a DnsResolver keeps its
+    // own cache and statistics under these keys, and replacing them broke
+    // `getStats()` and the built-in cache.
+    if (kernel.getState('cache') !== undefined || kernel.getState('stats') !== undefined) {
+      throw new Error(
+        'the kernel already has "cache"/"stats" state (a DnsResolver has a built-in cache: use its `cache` option)',
+      );
+    }
+
     // Initialize state
     kernel.setState('cache', new Map());
     kernel.setState('accessOrder', []);

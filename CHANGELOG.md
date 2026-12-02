@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Resolvers with `cache` enabled returned the cached records array itself: changing a result (`records.push()`, `records.sort()`, editing an MX object, ...) changed what later cache hits returned. Results are now copies.
+- `resolver.kernel.use(cachePlugin)` on a resolver with `cache` enabled replaced the resolver's own `cache` and `stats` state, so `getStats()` returned `undefined`/`NaN` counts. The cache plugin now refuses to install over existing `cache`/`stats` state (`PluginError`); the resolver's built-in cache (`cache` option) is the one to use. On a bare kernel nothing changes.
+
 ## [1.3.0] - 2026-12-02
 
 ### Added

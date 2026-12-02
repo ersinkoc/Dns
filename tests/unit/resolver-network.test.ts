@@ -13,9 +13,9 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import net from 'node:net';
 import { createResolver, type DnsResolver } from '../../src/core/resolver.js';
-import { DnsError } from '../../src/errors.js';
+import { DnsError, PluginError } from '../../src/errors.js';
 import { DnsErrorCode } from '../../src/types.js';
-import { metricsPlugin, getMetrics, addResolver, removeResolver, getResolvers } from '../../src/plugins/index.js';
+import { cachePlugin, metricsPlugin, getMetrics, addResolver, removeResolver, getResolvers } from '../../src/plugins/index.js';
 import {
   startFakeDns,
   startFakeDoh,
@@ -665,6 +665,21 @@ describe('resolver cache', () => {
     clock.mockReturnValue(now + 60_000);
     expect((await r.resolve('example.com', 'A')).cached).toBe(false);
   });
+
+  it('hands out copies of cached records (regression: results shared the cache array)', async () => {
+    const s = await dnsServer(answersFor);
+    const r = resolverFor([s.server], { cache: true });
+    const first = await r.resolve('example.com', 'A');
+    first.records.push('203.0.113.66');
+    const hit = await r.resolve('example.com', 'A');
+    expect(hit.cached).toBe(true);
+    hit.records.reverse();
+    expect((await r.resolve('example.com', 'A')).records).toEqual(['192.0.2.1', '192.0.2.2']);
+
+    const mx = await r.resolve('example.com', 'MX');
+    mx.records[0]!.priority = 99;
+    expect((await r.resolve('example.com', 'MX')).records).toEqual([{ priority: 10, exchange: 'mail.example.com' }]);
+  });
 });
 
 describe('resolver DNSSEC (upstream AD flag)', () => {
@@ -738,6 +753,16 @@ describe('resolver plugin bookkeeping', () => {
     );
     expect(results.every((x) => x.records.length === 2)).toBe(true);
     expect(r.getStats()).toMatchObject({ totalQueries: 50, successfulQueries: 50 });
+  });
+
+  it('rejects cachePlugin on a resolver with the built-in cache (regression: it replaced the resolver stats)', async () => {
+    const s = await dnsServer(answersFor);
+    const r = resolverFor([s.server], { cache: true });
+    expect(() => r.kernel.use(cachePlugin)).toThrow(PluginError);
+    expect(r.kernel.has('cache')).toBe(false);
+    await r.resolve('example.com', 'A');
+    expect((await r.resolve('example.com', 'A')).cached).toBe(true);
+    expect(r.getStats()).toMatchObject({ totalQueries: 2, successfulQueries: 1 });
   });
 });
 

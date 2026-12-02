@@ -90,6 +90,16 @@ function rcodeError(rcode: number, server: string, ctx: Pick<QueryContext, 'doma
 }
 
 /**
+ * Copy of a record list (records are strings or flat objects such as MX), so
+ * that results handed to callers never share objects with the cache.
+ *
+ * @internal
+ */
+function copyRecords(records: readonly unknown[]): unknown[] {
+  return records.map((record) => (typeof record === 'object' && record !== null ? { ...record } : record));
+}
+
+/**
  * Cache entry.
  *
  * @internal
@@ -389,7 +399,8 @@ export class DnsResolver {
     if (cacheEntry) {
       state.cacheStats.hits++;
       return {
-        records: cacheEntry.records as RecordTypeMap[T][],
+        // A copy: the caller may modify its result without changing the cache
+        records: copyRecords(cacheEntry.records) as RecordTypeMap[T][],
         ttl: cacheEntry.ttl,
         cached: true,
         duration: Date.now() - startTime,
@@ -422,7 +433,7 @@ export class DnsResolver {
 
           // Cache result (unless the resolver was destroyed meanwhile)
           if (this._isCacheEnabled() && !this._destroyed) {
-            this._cacheResult(cacheKey, result.records, result.ttl, this._cacheLifetime(result.ttl));
+            this._cacheResult(cacheKey, copyRecords(result.records), result.ttl, this._cacheLifetime(result.ttl));
           }
 
           // Update stats
