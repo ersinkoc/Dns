@@ -12,6 +12,7 @@ import {
   getRecordTypeValue,
 } from '../../src/core/wire.js';
 import { ValidationError } from '../../src/errors.js';
+import type { RecordType } from '../../src/types.js';
 
 describe('DNS wire format', () => {
   describe('encodeName', () => {
@@ -197,6 +198,12 @@ describe('DNS wire format', () => {
       expect(getRecordTypeValue('A')).toBe(1);
       expect(getRecordTypeValue('AAAA')).toBe(28);
       expect(getRecordTypeValue('MX')).toBe(15);
+    });
+
+    it('returns undefined for Object.prototype member names', () => {
+      for (const name of ['toString', 'constructor', '__proto__']) {
+        expect(getRecordTypeValue(name as RecordType)).toBeUndefined();
+      }
     });
   });
 

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `kernel.unregister(name)` left the plugin's event listeners registered unless each listener carried a `plugin` property, so an unregistered plugin (the documented `install()` + `kernel.on()` pattern) kept receiving `query`, `parsed-response`, … events. It now removes every listener the plugin registered in `install()`; so does a `use()` whose `install()` throws.
+- `getRecordTypeValue(name)` returned an `Object.prototype` member for names such as `toString` or `constructor` (a function instead of a type number). Unknown names, these included, now return `undefined`.
+
 ## [1.4.1] - 2026-12-02
 
 ### Documentation

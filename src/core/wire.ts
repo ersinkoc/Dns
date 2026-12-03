@@ -334,5 +334,8 @@ export function getRecordTypeName(type: number): string {
  * ```
  */
 export function getRecordTypeValue(name: RecordType): number {
-  return RECORD_TYPE_VALUES[name];
+  // Own keys only: an unknown name such as `toString` must not resolve through Object.prototype
+  return Object.prototype.hasOwnProperty.call(RECORD_TYPE_VALUES, name)
+    ? RECORD_TYPE_VALUES[name]
+    : (undefined as unknown as number);
 }

@@ -175,6 +175,67 @@ describe('DnsKernel', () => {
       expect(listenerCalled).toBe(false);
     });
 
+    it('removes the listeners install() registered without tagging them', async () => {
+      const calls: string[] = [];
+      kernel.use({
+        name: 'a',
+        version: '1.0.0',
+        install: (k: DnsKernel) => {
+          k.on('query', () => {
+            calls.push('a');
+          });
+        },
+      });
+      kernel.use({
+        name: 'b',
+        version: '1.0.0',
+        install: (k: DnsKernel) => {
+          k.on('query', () => {
+            calls.push('b');
+          });
+        },
+      });
+
+      kernel.unregister('a');
+      await kernel.emit('query', {});
+
+      expect(calls).toEqual(['b']);
+      expect(kernel.context.listeners.get('query')?.size).toBe(1);
+    });
+
+    it('still removes listeners tagged with the plugin outside install()', async () => {
+      let called = false;
+      kernel.use({ name: 'late', version: '1.0.0', install: () => {} });
+      const listener = () => {
+        called = true;
+      };
+      Object.assign(listener, { plugin: 'late' });
+      kernel.on('query', listener);
+
+      kernel.unregister('late');
+      await kernel.emit('query', {});
+      expect(called).toBe(false);
+    });
+
+    it('removes the listeners of a plugin whose install() throws', async () => {
+      let called = false;
+      expect(() =>
+        kernel.use({
+          name: 'broken',
+          version: '1.0.0',
+          install: (k: DnsKernel) => {
+            k.on('query', () => {
+              called = true;
+            });
+            throw new Error('boom');
+          },
+        })
+      ).toThrow(PluginError);
+
+      await kernel.emit('query', {});
+      expect(called).toBe(false);
+    });
+
     it('should clean up listeners with plugin property', () => {
       const plugin = {
         name: 'listener-plugin',

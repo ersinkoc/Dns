@@ -86,6 +86,12 @@ export class DnsKernel<TContext = Record<string, unknown>> {
   /** Constructor options */
   private _options: ResolverOptions;
 
+  /** Plugin whose `install()` is running; its `on()` calls are recorded. @internal */
+  private _installing: string | undefined;
+
+  /** Listeners each plugin registered in `install()`, removed by `unregister()`. @internal */
+  private _pluginListeners = new Map<string, Array<[KernelEvent, EventListener]>>();
+
   /**
    * Create a new DNS kernel.
    *
@@ -157,17 +163,22 @@ export class DnsKernel<TContext = Record<string, unknown>> {
     // Register plugin
     this.context.plugins.set(plugin.name, plugin);
 
-    // Install plugin
+    // Install plugin (a nested use() restores the outer plugin afterwards)
+    const outer = this._installing;
+    this._installing = plugin.name;
     try {
       void plugin.install(this);
     } catch (error) {
       this.context.plugins.delete(plugin.name);
+      this._removePluginListeners(plugin.name);
       /* v8 ignore next 4 */
       throw new PluginError(
         plugin.name,
         `Plugin installation failed: ${error instanceof Error ? error.message : String(error)}`,
         { cause: error as Error }
       );
+    } finally {
+      this._installing = outer;
     }
 
     return this;
@@ -203,6 +214,7 @@ export class DnsKernel<TContext = Record<string, unknown>> {
     this.context.initialized.delete(name);
 
     // Remove all event listeners from this plugin
+    this._removePluginListeners(name);
     for (const listeners of this.context.listeners.values()) {
       for (const listener of listeners) {
         // @ts-expect-error - We're checking if listener has plugin property
@@ -342,6 +354,11 @@ export class DnsKernel<TContext = Record<string, unknown>> {
     }
 
     this.context.listeners.get(event)!.add(listener);
+    if (this._installing !== undefined) {
+      const owned = this._pluginListeners.get(this._installing) ?? [];
+      owned.push([event, listener]);
+      this._pluginListeners.set(this._installing, owned);
+    }
 
     // Return unregister function
     return () => {
@@ -463,7 +480,16 @@ export class DnsKernel<TContext = Record<string, unknown>> {
     this.context.plugins.clear();
     this.context.initialized.clear();
     this.context.listeners.clear();
+    this._pluginListeners.clear();
     this.context.customState = {} as TContext;
+  }
+
+  /** Remove the listeners `name` registered in `install()`. @internal */
+  private _removePluginListeners(name: string): void {
+    for (const [event, listener] of this._pluginListeners.get(name) ?? []) {
+      this.context.listeners.get(event)?.delete(listener);
+    }
+    this._pluginListeners.delete(name);
   }
 }
 
