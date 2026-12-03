@@ -786,6 +786,37 @@ describe('resolver cache', () => {
     expect(r.getCacheStats().size).toBe(0);
   });
 
+  it('does not cache the answer of a lookup that was in flight when clearCache() ran (regression)', async () => {
+    let answerFirst!: () => void;
+    let firstArrived!: () => void;
+    const s = await dnsServer((q) => {
+      if (s.queries.length > 1) return answersFor(q);
+      firstArrived();
+      return new Promise<Reply>((resolve) => {
+        answerFirst = () =>
+          resolve({ answers: [{ type: T.A, ttl: 300, rdata: rd.a('192.0.2.77') }] });
+      });
+    });
+    const clears = [
+      (r: DnsResolver) => r.clearCache(),
+      (r: DnsResolver) => r.clearCache('example.com', 'A'),
+    ];
+    for (const clear of clears) {
+      s.queries.length = 0;
+      const arrived = new Promise<void>((resolve) => (firstArrived = resolve));
+      const r = resolverFor([s.server], { cache: true });
+      const stale = r.resolve('example.com', 'A');
+      await arrived;
+      clear(r); // e.g. the records just changed upstream
+      answerFirst();
+      expect((await stale).records).toEqual(['192.0.2.77']);
+      const fresh = await r.resolve('example.com', 'A');
+      expect(fresh.cached).toBe(false);
+      expect(fresh.records).toEqual(['192.0.2.1', '192.0.2.2']);
+      expect((await r.resolve('example.com', 'A')).cached).toBe(true);
+    }
+  });
+
   it('does not cache TTL 0 answers', async () => {
     const s = await dnsServer(() => ({
       answers: [{ type: T.A, ttl: 0, rdata: rd.a('192.0.2.9') }],

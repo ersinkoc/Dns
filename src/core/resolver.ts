@@ -220,6 +220,9 @@ export class DnsResolver {
   /** Set by `destroy()` */
   private _destroyed = false;
 
+  /** Bumped by `clearCache()`: lookups started before a clear do not cache their answer */
+  private _cacheGeneration = 0;
+
   /** Periodic health check timer (`healthCheck` option) */
   private _healthTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -441,6 +444,7 @@ export class DnsResolver {
     /* v8 ignore next */
     const retries = Math.max(0, this._options.retries ?? 2);
     const tried = new Set<string>();
+    const cacheGeneration = this._cacheGeneration;
     const scope = this._openScope(normalizedDomain, type, options?.signal);
     const sleepCtx: QueryContext = {
       domain: normalizedDomain,
@@ -473,8 +477,12 @@ export class DnsResolver {
           );
           const duration = Date.now() - startTime;
 
-          // Cache result (unless the resolver was destroyed meanwhile)
-          if (this._isCacheEnabled() && !this._destroyed) {
+          // Cache result (unless the resolver was destroyed or the cache cleared meanwhile)
+          if (
+            this._isCacheEnabled() &&
+            !this._destroyed &&
+            this._cacheGeneration === cacheGeneration
+          ) {
             this._cacheResult(
               cacheKey,
               copyRecords(result.records),
@@ -1027,6 +1035,7 @@ export class DnsResolver {
   clearCache(domain?: string, type?: RecordType): void {
     const state = this.kernel.context.customState;
     const cache = state.cache;
+    this._cacheGeneration++;
 
     if (domain && type) {
       const key = `${toQueryName(domain)}:${type}`;

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `kernel.unregister(name)` left the plugin's event listeners registered unless each listener carried a `plugin` property, so an unregistered plugin (the documented `install()` + `kernel.on()` pattern) kept receiving `query`, `parsed-response`, … events. It now removes every listener the plugin registered in `install()`; so does a `use()` whose `install()` throws.
 - `getRecordTypeValue(name)` returned an `Object.prototype` member for names such as `toString` or `constructor` (a function instead of a type number). Unknown names, these included, now return `undefined`.
+- `resolver.clearCache()` did not stop lookups that were already in flight from caching their answer: a query sent before the clear stored its (possibly outdated) records right after it, so the next lookups were served the old answer until its TTL ran out. Answers of lookups started before a `clearCache()` call (full or for one name and type) are no longer cached.
 
 ## [1.4.1] - 2026-12-02
 
