@@ -2,7 +2,7 @@
  * Metrics plugin tests
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { DnsKernel } from '../../src/kernel.js';
 import {
   metricsPlugin,
@@ -290,14 +290,17 @@ describe('Metrics Timers', () => {
     expect(timers.size).toBe(1);
   });
 
-  it('should stop timer and record duration', async () => {
-    startTimer(kernel, 'test-id', { name: 'example.com', type: 'A' });
-
-    await new Promise((resolve) => setTimeout(resolve, 10));
-
-    const duration = stopTimer(kernel, 'test-id');
-    expect(duration).toBeDefined();
-    expect(duration).toBeGreaterThanOrEqual(10);
+  it('should stop timer and record duration', () => {
+    // A fake clock: a real 10ms timeout can measure as 9ms on Date.now()
+    vi.useFakeTimers();
+    try {
+      startTimer(kernel, 'test-id', { name: 'example.com', type: 'A' });
+      vi.advanceTimersByTime(10);
+      const duration = stopTimer(kernel, 'test-id');
+      expect(duration).toBe(10);
+    } finally {
+      vi.useRealTimers();
+    }
 
     const timers = kernel.getState('timers') as Map<string, unknown>;
     expect(timers.size).toBe(0);
