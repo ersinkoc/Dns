@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-03
+
 ### Fixed
 
 - `kernel.unregister(name)` left the plugin's event listeners registered unless each listener carried a `plugin` property, so an unregistered plugin (the documented `install()` + `kernel.on()` pattern) kept receiving `query`, `parsed-response`, … events. It now removes every listener the plugin registered in `install()`; so does a `use()` whose `install()` throws.
