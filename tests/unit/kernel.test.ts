@@ -766,4 +766,114 @@ describe('DnsKernel', () => {
       consoleErrorSpy.mockRestore();
     });
   });
+
+  describe('async plugin hooks', () => {
+    it('reports a rejecting async install() from init() and unregisters the plugin', async () => {
+      const unhandled: unknown[] = [];
+      const probe = (reason: unknown): void => {
+        unhandled.push(reason);
+      };
+      process.on('unhandledRejection', probe);
+      try {
+        const listener = vi.fn();
+        kernel.use({
+          name: 'async-fail',
+          version: '1.0.0',
+          install: async (k: DnsKernel) => {
+            k.on('query', listener);
+            await Promise.resolve();
+            throw new Error('install failed');
+          },
+        });
+
+        const error = await kernel.init().catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(PluginError);
+        expect((error as PluginError).message).toContain(
+          'Plugin installation failed: install failed'
+        );
+        expect(kernel.has('async-fail')).toBe(false);
+        await kernel.emit('query', {});
+        expect(listener).not.toHaveBeenCalled();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(unhandled).toEqual([]);
+      } finally {
+        process.off('unhandledRejection', probe);
+      }
+    });
+
+    it('waits in init() for an async install() before onInit()', async () => {
+      const order: string[] = [];
+      let finishInstall!: () => void;
+      const installed = new Promise<void>((resolve) => {
+        finishInstall = resolve;
+      });
+      kernel.use({
+        name: 'async-ok',
+        version: '1.0.0',
+        install: async () => {
+          await installed;
+          order.push('install');
+        },
+        onInit: () => {
+          order.push('init');
+        },
+      });
+
+      const init = kernel.init();
+      await Promise.resolve();
+      expect(order).toEqual([]);
+      finishInstall();
+      await init;
+      expect(order).toEqual(['install', 'init']);
+      expect(kernel.has('async-ok')).toBe(true);
+    });
+
+    it('reports a non-Error install rejection without touching a newer plugin of that name', async () => {
+      let failInstall!: (reason: unknown) => void;
+      const first = {
+        name: 'replaced',
+        version: '1.0.0',
+        install: () =>
+          new Promise<void>((_resolve, reject) => {
+            failInstall = reject;
+          }),
+      };
+      kernel.use(first);
+      kernel.unregister('replaced');
+      kernel.use({ name: 'replaced', version: '2.0.0', install: () => {} });
+      failInstall('offline');
+
+      await expect(kernel.init()).rejects.toThrow('Plugin installation failed: offline');
+      expect(kernel.get('replaced')?.version).toBe('2.0.0');
+    });
+
+    it('logs a rejecting async onDestroy() in unregister()', async () => {
+      const unhandled: unknown[] = [];
+      const probe = (reason: unknown): void => {
+        unhandled.push(reason);
+      };
+      process.on('unhandledRejection', probe);
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const failure = new Error('destroy failed');
+        kernel.use({
+          name: 'async-destroy',
+          version: '1.0.0',
+          install: () => {},
+          onDestroy: async () => {
+            throw failure;
+          },
+        });
+
+        expect(kernel.unregister('async-destroy')).toBe(true);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+
+        expect(spy).toHaveBeenCalledWith('Error destroying plugin async-destroy:', failure);
+        expect(unhandled).toEqual([]);
+      } finally {
+        spy.mockRestore();
+        process.off('unhandledRejection', probe);
+      }
+    });
+  });
 });

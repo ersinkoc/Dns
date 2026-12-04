@@ -92,6 +92,12 @@ export class DnsKernel<TContext = Record<string, unknown>> {
   /** Listeners each plugin registered in `install()`, removed by `unregister()`. @internal */
   private _pluginListeners = new Map<string, Array<[KernelEvent, EventListener]>>();
 
+  /** Async `install()` calls still running; `init()` waits for them. */
+  private _pendingInstalls = new Set<Promise<void>>();
+
+  /** Async `install()` failures not yet reported by `init()`. */
+  private _installErrors: PluginError[] = [];
+
   /**
    * Create a new DNS kernel.
    *
@@ -167,7 +173,10 @@ export class DnsKernel<TContext = Record<string, unknown>> {
     const outer = this._installing;
     this._installing = plugin.name;
     try {
-      void plugin.install(this);
+      const installing = plugin.install(this);
+      if (installing && typeof (installing as PromiseLike<void>).then === 'function') {
+        this._trackInstall(plugin, installing);
+      }
     } catch (error) {
       this.context.plugins.delete(plugin.name);
       this._removePluginListeners(plugin.name);
@@ -202,7 +211,10 @@ export class DnsKernel<TContext = Record<string, unknown>> {
     // Call onDestroy if present
     if (plugin.onDestroy) {
       try {
-        void plugin.onDestroy();
+        // An async onDestroy failure is logged like a synchronous one
+        Promise.resolve(plugin.onDestroy()).catch((error: unknown) => {
+          console.error(`Error destroying plugin ${name}:`, error);
+        });
       } catch (error) {
         // Log error but continue
         console.error(`Error destroying plugin ${name}:`, error);
@@ -287,6 +299,16 @@ export class DnsKernel<TContext = Record<string, unknown>> {
    * ```
    */
   async init(): Promise<void> {
+    // Async installs must finish first; a failed one is reported here
+    while (this._pendingInstalls.size > 0) {
+      await Promise.all(this._pendingInstalls);
+    }
+    const installError = this._installErrors[0];
+    if (installError) {
+      this._installErrors = [];
+      throw installError;
+    }
+
     // Initialize plugins in dependency order
     const initialized = new Set<string>();
     const toInit = Array.from(this.context.plugins.values());
@@ -482,6 +504,33 @@ export class DnsKernel<TContext = Record<string, unknown>> {
     this.context.listeners.clear();
     this._pluginListeners.clear();
     this.context.customState = {} as TContext;
+  }
+
+  /**
+   * Track an async `install()`: when it rejects, the plugin is unregistered as
+   * after a synchronous install failure, and the next `init()` throws the error.
+   */
+  private _trackInstall(plugin: DnsPlugin, installing: PromiseLike<void>): void {
+    const tracked: Promise<void> = Promise.resolve(installing).then(
+      () => {
+        this._pendingInstalls.delete(tracked);
+      },
+      (error: unknown) => {
+        this._pendingInstalls.delete(tracked);
+        if (this.context.plugins.get(plugin.name) === plugin) {
+          this.context.plugins.delete(plugin.name);
+          this._removePluginListeners(plugin.name);
+        }
+        this._installErrors.push(
+          new PluginError(
+            plugin.name,
+            `Plugin installation failed: ${error instanceof Error ? error.message : String(error)}`,
+            { cause: error as Error }
+          )
+        );
+      }
+    );
+    this._pendingInstalls.add(tracked);
   }
 
   /** Remove the listeners `name` registered in `install()`. @internal */
