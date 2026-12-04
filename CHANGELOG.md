@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.3] - 2026-12-04
+
 ### Fixed
 
 - A query `timeout` above 2^31 - 1 ms (about 24.8 days), such as `timeout: Infinity` or 30 days, failed every query with `TIMEOUT` after about 1 ms: the value went straight to `setTimeout`, which fires such delays at once. This affected UDP, TCP and DoH queries and queries waiting for a `maxConcurrent` slot. Timeouts are now capped at 2^31 - 1 ms, so a huge or infinite timeout means practically no timeout.
