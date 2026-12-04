@@ -17,6 +17,7 @@ import {
   cancelReason,
   isResponseTo,
   onCancel,
+  timerDelay,
   toError,
   type QueryContext,
 } from '../../core/transport.js';
@@ -69,9 +70,12 @@ export function udpExchange(
       else resolve(msg!);
     };
 
-    const timer = setTimeout(() => {
-      finish(DnsError.timeout(ctx.domain, ctx.type, ctx.timeout));
-    }, ctx.budget ?? ctx.timeout);
+    const timer = setTimeout(
+      () => {
+        finish(DnsError.timeout(ctx.domain, ctx.type, ctx.timeout));
+      },
+      timerDelay(ctx.budget ?? ctx.timeout)
+    );
     const remove = onCancel(ctx.signal, () => finish(cancelReason(ctx.signal!, ctx)));
 
     socket.on('message', (msg: Buffer, rinfo: { address: string; port: number }) => {
@@ -127,9 +131,12 @@ export function tcpExchange(
       else resolve(msg!);
     };
 
-    const timer = setTimeout(() => {
-      finish(DnsError.timeout(ctx.domain, ctx.type, ctx.timeout));
-    }, ctx.budget ?? ctx.timeout);
+    const timer = setTimeout(
+      () => {
+        finish(DnsError.timeout(ctx.domain, ctx.type, ctx.timeout));
+      },
+      timerDelay(ctx.budget ?? ctx.timeout)
+    );
     const remove = onCancel(ctx.signal, () => finish(cancelReason(ctx.signal!, ctx)));
 
     socket.on('connect', () => {

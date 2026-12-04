@@ -1130,3 +1130,48 @@ describe('resolver UDP source validation', () => {
     expect(res.records).toEqual(['192.0.2.1']);
   });
 });
+
+describe('resolver timeout above the timer range', () => {
+  /** A reply held back until `release()`, i.e. until the client had time to time out */
+  function heldReply() {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const handler: Handler = async () => {
+      await gate;
+      return { answers: [{ type: T.A, rdata: rd.a('192.0.2.1') }] };
+    };
+    return { handler, release };
+  }
+
+  /** Lets 100 ms pass, then answers: a timer that fired at ~1 ms has rejected by then */
+  async function settle<T>(query: Promise<T>, release: () => void): Promise<T> {
+    query.catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    release();
+    return query;
+  }
+
+  for (const type of ['udp', 'tcp', 'doh'] as const) {
+    it(`does not time out at once over ${type} for timeout: Infinity or 30 days`, async () => {
+      for (const timeout of [Infinity, 30 * 24 * 3600 * 1000]) {
+        const { handler, release } = heldReply();
+        const r =
+          type === 'doh'
+            ? resolverFor([], { type, server: (await dohServer(handler)).url, timeout })
+            : resolverFor([(await dnsServer(handler)).server], { type, timeout });
+        const res = await settle(r.resolve('example.com', 'A'), release);
+        expect(res.records).toEqual(['192.0.2.1']);
+      }
+    });
+  }
+
+  it('does not time out at once while queued behind maxConcurrent', async () => {
+    const { handler, release } = heldReply();
+    const s = await dnsServer(handler);
+    const r = resolverFor([s.server], { timeout: Infinity, maxConcurrent: 1 });
+    const first = r.resolve('example.com', 'A');
+    const queued = r.resolve('example.org', 'A');
+    await settle(first, release);
+    expect((await queued).records).toEqual(['192.0.2.1']);
+  });
+});

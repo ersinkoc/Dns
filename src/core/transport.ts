@@ -37,6 +37,18 @@ export const MAX_DNS_MESSAGE = 65_535;
  */
 export const MAX_RETRY_DELAY = 30_000;
 
+/**
+ * A timeout as a `setTimeout` delay. Delays above 2^31 - 1 ms (`Infinity`
+ * included) fire after ~1 ms, so they are capped there (~24.8 days): a huge
+ * or infinite query timeout then means "practically never" instead of an
+ * immediate TIMEOUT.
+ *
+ * @internal
+ */
+export function timerDelay(ms: number): number {
+  return Math.min(ms, 2_147_483_647);
+}
+
 /** Media type of DoH requests and responses (RFC 8484 section 6). @internal */
 const DNS_MESSAGE = 'application/dns-message';
 
@@ -223,10 +235,13 @@ export async function dohExchange(
   const method = request.method ?? 'POST';
   const controller = new AbortController();
   let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, ctx.budget ?? ctx.timeout);
+  const timer = setTimeout(
+    () => {
+      timedOut = true;
+      controller.abort();
+    },
+    timerDelay(ctx.budget ?? ctx.timeout)
+  );
   const remove = onCancel(ctx.signal, () => controller.abort());
 
   try {

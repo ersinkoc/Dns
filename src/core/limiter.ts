@@ -5,6 +5,8 @@
  * @internal
  */
 
+import { timerDelay } from './transport.js';
+
 /** A waiting acquirer. @internal */
 interface Waiter {
   grant(): void;
@@ -76,7 +78,7 @@ export class Limiter {
           resolve({ release: this._releaser(), waited: Date.now() - queuedAt });
         },
       };
-      const timer = setTimeout(() => leave(onTimeout()), timeout);
+      const timer = setTimeout(() => leave(onTimeout()), timerDelay(timeout));
       signal?.addEventListener('abort', abort, { once: true });
       this._queue.push(waiter);
     });
