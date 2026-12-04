@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.4] - 2026-12-04
+
 ### Fixed
 
 - `kernel.use()` ignored the promise returned by an async `install()`, although the plugin type allows one: a rejecting install escaped as an unhandled promise rejection (which stops the process on Node 15 and later), the plugin stayed registered, and `await kernel.init()` resolved as if nothing had failed. `init()` now waits for async installs; a failed one unregisters the plugin and its listeners, as a throwing synchronous install does, and `init()` rejects with a `PluginError` (`Plugin installation failed: ...`).

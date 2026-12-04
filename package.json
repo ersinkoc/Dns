@@ -1,6 +1,6 @@
 {
   "name": "@oxog/dns",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "description": "Zero-dependency DNS resolver for Node.js and browsers: UDP, TCP and DNS-over-HTTPS, with caching, retries and failover",
   "type": "module",
   "main": "./dist/index.cjs",
