@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- An event listener (`kernel.on(...)`, including those plugins register) that threw or rejected was silently ignored by `kernel.emit()`, so a broken plugin listener left no trace while lookups carried on. The failure is now printed with `console.error` (prefixed `[@oxog/dns]`); it still does not fail the lookup or stop the other listeners.
+- A plugin with an async `install()` that rejected after `init()` had already run (for example one added to `resolver.kernel`, which the resolver initializes itself) disappeared without any report: the error waited for an `init()` that never came. It is now printed with `console.error`; before `init()` it still makes `init()` reject.
+- The logger plugin swallowed errors thrown by the function given to `setLogFunction()`. The entry is still stored and the caller still carries on, but the failure is now printed with `console.error`.
+- Console messages for a failing `onDestroy` and a failed resolver initialization now start with `[@oxog/dns]`.
+
 ## [1.4.4] - 2026-12-04
 
 ### Fixed

@@ -277,7 +277,7 @@ export class DnsResolver {
     // Initialize plugins
     /* v8 ignore next 3 */
     this.kernel.init().catch((error) => {
-      console.error('Failed to initialize resolver:', error);
+      console.error('[@oxog/dns] Failed to initialize resolver:', error);
     });
 
     this._startHealthChecks();

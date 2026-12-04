@@ -305,6 +305,13 @@ kernel.use({
 await kernel.init();
 ```
 
+Errors thrown by your plugin callbacks: a throwing `install()` makes `use()` throw, and a
+rejecting async `install()` or a failing `onInit()` rejects `init()`. Where nobody is waiting, they
+are printed with `console.error`, prefixed `[@oxog/dns]`: an event listener that throws or rejects
+(it never fails the lookup that emitted the event, nor stops the other listeners), an `onDestroy`
+failure, an async `install()` that fails after `init()` has run, and a failing logger-plugin log
+function.
+
 ## API Reference
 
 ### dns.resolve(domain, type, options?)

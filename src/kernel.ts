@@ -98,6 +98,9 @@ export class DnsKernel<TContext = Record<string, unknown>> {
   /** Async `install()` failures not yet reported by `init()`. */
   private _installErrors: PluginError[] = [];
 
+  /** An `init()` already got past waiting for installs: later failures are printed. */
+  private _installsAwaited = false;
+
   /**
    * Create a new DNS kernel.
    *
@@ -213,11 +216,11 @@ export class DnsKernel<TContext = Record<string, unknown>> {
       try {
         // An async onDestroy failure is logged like a synchronous one
         Promise.resolve(plugin.onDestroy()).catch((error: unknown) => {
-          console.error(`Error destroying plugin ${name}:`, error);
+          console.error(`[@oxog/dns] Error destroying plugin ${name}:`, error);
         });
       } catch (error) {
         // Log error but continue
-        console.error(`Error destroying plugin ${name}:`, error);
+        console.error(`[@oxog/dns] Error destroying plugin ${name}:`, error);
       }
     }
 
@@ -303,6 +306,7 @@ export class DnsKernel<TContext = Record<string, unknown>> {
     while (this._pendingInstalls.size > 0) {
       await Promise.all(this._pendingInstalls);
     }
+    this._installsAwaited = true;
     const installError = this._installErrors[0];
     if (installError) {
       this._installErrors = [];
@@ -412,7 +416,14 @@ export class DnsKernel<TContext = Record<string, unknown>> {
       }
     });
 
-    await Promise.allSettled(promises);
+    // A failing listener must not fail the lookup that emitted the event (or
+    // stop the other listeners), and nobody awaits most emits: print it.
+    const results = await Promise.allSettled(promises);
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        console.error(`[@oxog/dns] '${event}' listener failed:`, result.reason);
+      }
+    }
   }
 
   /**
@@ -493,7 +504,7 @@ export class DnsKernel<TContext = Record<string, unknown>> {
         try {
           await plugin.onDestroy();
         } catch (error) {
-          console.error(`Error destroying plugin ${plugin.name}:`, error);
+          console.error(`[@oxog/dns] Error destroying plugin ${plugin.name}:`, error);
         }
       }
     }
@@ -508,7 +519,8 @@ export class DnsKernel<TContext = Record<string, unknown>> {
 
   /**
    * Track an async `install()`: when it rejects, the plugin is unregistered as
-   * after a synchronous install failure, and the next `init()` throws the error.
+   * after a synchronous install failure, and the next `init()` throws the error
+   * (or, once an `init()` has run, it is printed with `console.error`).
    */
   private _trackInstall(plugin: DnsPlugin, installing: PromiseLike<void>): void {
     const tracked: Promise<void> = Promise.resolve(installing).then(
@@ -521,13 +533,18 @@ export class DnsKernel<TContext = Record<string, unknown>> {
           this.context.plugins.delete(plugin.name);
           this._removePluginListeners(plugin.name);
         }
-        this._installErrors.push(
-          new PluginError(
-            plugin.name,
-            `Plugin installation failed: ${error instanceof Error ? error.message : String(error)}`,
-            { cause: error as Error }
-          )
+        const failure = new PluginError(
+          plugin.name,
+          `Plugin installation failed: ${error instanceof Error ? error.message : String(error)}`,
+          { cause: error as Error }
         );
+        if (this._installsAwaited) {
+          // Installed after init() (e.g. on a resolver's kernel): no init()
+          // is coming to throw it, so print it instead of keeping it forever.
+          console.error(`[@oxog/dns] ${failure.message}`, failure);
+        } else {
+          this._installErrors.push(failure);
+        }
       }
     );
     this._pendingInstalls.add(tracked);

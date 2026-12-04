@@ -208,8 +208,10 @@ export function log(
   if (logFn) {
     try {
       logFn(entry);
-    } catch {
-      // Ignore errors in log function
+    } catch (error) {
+      // The entry is stored; a failing sink must not break the caller (often
+      // an event listener during a lookup), but it is not silently lost.
+      console.error('[@oxog/dns] logger plugin: log function failed:', error);
     }
   }
 }

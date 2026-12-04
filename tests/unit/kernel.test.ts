@@ -145,7 +145,7 @@ describe('DnsKernel', () => {
       expect(result).toBe(true);
       expect(kernel.has('test-plugin')).toBe(false);
       expect(consoleErrorSpy).toHaveBeenCalledWith(
-        'Error destroying plugin test-plugin:',
+        '[@oxog/dns] Error destroying plugin test-plugin:',
         expect.any(Error)
       );
 
@@ -726,7 +726,7 @@ describe('DnsKernel', () => {
 
       // Should have logged the error
       expect(consoleErrorSpy).toHaveBeenCalledWith(
-        'Error destroying plugin error-plugin:',
+        '[@oxog/dns] Error destroying plugin error-plugin:',
         expect.any(Error)
       );
 
@@ -868,12 +868,55 @@ describe('DnsKernel', () => {
         expect(kernel.unregister('async-destroy')).toBe(true);
         await new Promise((resolve) => setTimeout(resolve, 10));
 
-        expect(spy).toHaveBeenCalledWith('Error destroying plugin async-destroy:', failure);
+        expect(spy).toHaveBeenCalledWith(
+          '[@oxog/dns] Error destroying plugin async-destroy:',
+          failure
+        );
         expect(unhandled).toEqual([]);
       } finally {
         spy.mockRestore();
         process.off('unhandledRejection', probe);
       }
     });
+  });
+});
+
+describe('DnsKernel: errors from user callbacks', () => {
+  it('prints a failing listener and still runs the others (F19)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const kernel = createKernel();
+    const ok = vi.fn();
+    kernel.on('query', () => {
+      throw new Error('sync');
+    });
+    kernel.on('query', () => Promise.reject(new Error('async')));
+    kernel.on('query', ok);
+
+    await expect(kernel.emit('query', {})).resolves.toBeUndefined();
+
+    expect(ok).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls.map((c) => [c[0], (c[1] as Error).message])).toEqual([
+      ["[@oxog/dns] 'query' listener failed:", 'sync'],
+      ["[@oxog/dns] 'query' listener failed:", 'async'],
+    ]);
+    error.mockRestore();
+  });
+
+  it('prints an async install() failure that happens after init() (F20)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const kernel = createKernel();
+    await kernel.init();
+
+    kernel.use({
+      name: 'late',
+      version: '1.0.0',
+      install: () => Promise.reject(new Error('install failed')),
+    });
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(kernel.has('late')).toBe(false);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls[0]?.[0]).toBe('[@oxog/dns] Plugin installation failed: install failed');
+    error.mockRestore();
   });
 });

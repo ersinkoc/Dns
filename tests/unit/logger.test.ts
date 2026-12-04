@@ -2,7 +2,7 @@
  * Logger plugin tests
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { DnsKernel } from '../../src/kernel.js';
 import {
   loggerPlugin,
@@ -535,5 +535,24 @@ describe('Logger edge cases', () => {
     }
     const logs = getLogs(kernel);
     expect(logs).toHaveLength(100);
+  });
+});
+
+describe('Logger Plugin: failing log function (F21)', () => {
+  it('stores the entry and prints the failure instead of dropping it', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const kernel = new DnsKernel();
+    kernel.use(loggerPlugin);
+    await kernel.init();
+    setLogFunction(kernel, () => {
+      throw new Error('sink failed');
+    });
+
+    expect(() => log(kernel, 'error', 'hello')).not.toThrow();
+
+    expect(getLogs(kernel).map((e) => e.message)).toEqual(['hello']);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect((error.mock.calls[0]?.[1] as Error).message).toBe('sink failed');
+    error.mockRestore();
   });
 });
